@@ -304,6 +304,7 @@
       applyTileLayer();
       renderCampusMask();
       fitCampus();
+      setTimeout(fitCampus, 150);
 
       if (typeof root.addEventListener === 'function') {
         root.addEventListener('resize', function () {
@@ -329,7 +330,7 @@
             maxZoom: 18
           }
         ).addTo(map);
-        if (attribEl) attribEl.textContent = '高德地图 · 交大闵行校区（已旋正）';
+        if (attribEl) attribEl.textContent = '高德地图 · 交大闵行校区';
       } else if (mode === 'osm') {
         tileLayer = root.L.tileLayer(
           'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -337,14 +338,17 @@
             maxZoom: 19
           }
         ).addTo(map);
-        if (attribEl) attribEl.textContent = '© OpenStreetMap · 交大闵行校区（已旋正）';
+        if (attribEl) attribEl.textContent = '© OpenStreetMap · 交大闵行校区';
       }
     }
 
     function fitCampus() {
       if (mode !== 'svg' && map && viewportEl) {
-        var vw = viewportEl.clientWidth || 800;
+        var vw = viewportEl.clientWidth;
+        if (!vw || vw < 50) return;
         var vh = viewportEl.clientHeight || Math.round(vw / 1.764);
+        leafletEl.style.width = Math.ceil(vw * 1.26) + 'px';
+        leafletEl.style.height = Math.ceil(vh * 1.68) + 'px';
         var fitZoom = computeRotatedFitZoom(vw, vh);
         map.invalidateSize({ animate: false });
         map.setView(projectCoord(CAMPUS_ROTATED_CENTER.lat, CAMPUS_ROTATED_CENTER.lon), fitZoom, { animate: false });

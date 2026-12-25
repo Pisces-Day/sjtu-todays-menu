@@ -1006,8 +1006,8 @@ body.phone-mode .map-route-card {
   background: #F5EFE2;
 }
 
-.leaflet-rotated-stage {
-  position: absolute;
+.leaflet-viewport .leaflet-rotated-stage {
+  position: absolute !important;
   left: 50%;
   top: 50%;
   width: 126%;
