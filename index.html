@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>《SJTU今天的饭》 · 舌尖上的交大：算力归零自救指南</title>
+  <meta name="description" content="上海交通大学闵行校区美食推荐算法与真实校园图寻平台——覆盖 9 大就餐点 34 个口碑窗口，输入口味需求即刻匹配并显示全地图路线。">
+  <meta property="og:title" content="《SJTU今天的饭》 · 舌尖上的交大：算力归零自救指南">
+  <meta property="og:description" content="输入你的口味需求或地标，五维算法匹配交大闵行校区食堂窗口，并在真实校园地图上直出路线。">
+  <link rel="icon" type="image/png" href="./assets/dafeiyu-avatar.png">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand-wrap">
+        <div class="brand-badge" aria-hidden="true">🍱</div>
+        <div>
+          <h1 class="brand-title">《SJTU今天的饭》</h1>
+          <p class="brand-subtitle">《舌尖上的交大：算力归零自救指南》</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="scrollMapBtn" class="btn btn-ghost" type="button">🗺️ 校园图寻</button>
+        <button id="shareBtn" class="btn btn-ghost" type="button">🔗 分享链接</button>
+        <button id="phoneModeBtn" class="btn btn-ghost" type="button" title="切换成手机界面方便课堂或短剧演示">📱 手机演示视图</button>
+        <button id="blindBoxBtn" class="btn btn-whale" type="button"><img class="btn-mini-icon" src="./assets/dafeiyu-avatar.png" alt=""> 大肥鱼盲盒拍板</button>
+      </div>
+    </header>
+
+    <section class="panel" aria-label="口味需求与筛选条件">
+      <div class="search-row">
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input
+            id="queryInput"
+            class="search-input"
+            type="text"
+            placeholder="输入你想吃的或口味需求，比如：包图写完代码想吃麻辣烤鱼、早八10块以内、不吃辣减脂..."
+            autocomplete="off"
+          >
+          <button id="clearQueryBtn" class="clear-btn hidden" type="button" aria-label="清空输入">✕</button>
+        </div>
+        <button id="searchBtn" class="btn btn-primary" type="button">开始匹配</button>
+      </div>
+
+      <div id="presetsRow" class="presets-row"></div>
+
+      <div class="filters-grid">
+        <div class="filter-group">
+          <span class="filter-label">餐段</span>
+          <div id="mealFilters" class="filter-group"></div>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">辣度</span>
+          <div id="spicyFilters" class="filter-group"></div>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">预算上限</span>
+          <div id="budgetFilters" class="filter-group"></div>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">食堂区域</span>
+          <div id="canteenFilters" class="filter-group"></div>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">口味偏好</span>
+          <div id="flavorFilters" class="filter-group"></div>
+        </div>
+        <div class="filters-footer">
+          <button id="resetFiltersBtn" class="btn btn-ghost" type="button">↺ 重置条件</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="whale-banner" aria-live="polite">
+      <img class="whale-avatar" src="./assets/dafeiyu-avatar.png" alt="大肥鱼">
+      <div class="whale-content">
+        <p id="whaleStatusText" class="whale-title">大肥鱼待命中：输入你的口味需求或点上方标签，我立刻帮你算匹配度！</p>
+        <div id="intentTags" class="intent-tags"></div>
+      </div>
+    </section>
+
+    <section id="mapSection" class="panel map-panel" aria-label="交大闵行校区图寻地图">
+      <div class="map-header">
+        <div>
+          <h2 class="map-title">🗺️ 交大闵行校区 · 图寻定位</h2>
+          <p id="mapStatusText" class="map-status">点击地图上的任意食堂，或在下方卡片点「选定这家」，即可在全地图上直接显示路线。</p>
+        </div>
+        <div class="map-controls">
+          <div class="map-mode-tabs" role="tablist" aria-label="地图图层切换">
+            <button class="chip map-mode-btn active" data-mode="amap" type="button">高德实景图</button>
+            <button class="chip map-mode-btn" data-mode="osm" type="button">OSM 地图</button>
+            <button class="chip map-mode-btn" data-mode="svg" type="button">手绘校园图</button>
+          </div>
+          <button id="mapFitBtn" class="btn btn-ghost" type="button">复位全景</button>
+          <button id="mapToggleBtn" class="btn btn-ghost" type="button">收起地图</button>
+        </div>
+      </div>
+
+      <div id="mapBody">
+        <div class="map-start-bar">
+          <span class="filter-label">出发地</span>
+          <div id="mapStartFilters" class="filter-group"></div>
+          <button id="gpsBtn" class="chip sage" type="button">📍 我的实时定位</button>
+        </div>
+        <div class="map-canvas">
+          <div id="leafletMapEl" class="leaflet-map-el"></div>
+          <div id="svgMapEl" class="svg-map-el hidden"></div>
+        </div>
+        <div id="mapRouteInfo" class="map-route-card hidden"></div>
+      </div>
+    </section>
+
+    <div class="result-summary">
+      <span id="resultCountText"></span>
+      <span id="pickedSummaryText"></span>
+    </div>
+
+    <div id="fallbackBox" class="fallback-box hidden">
+      <p id="fallbackText" class="fallback-text"></p>
+      <button id="relaxBtn" class="btn btn-primary" type="button">放宽条件再看看</button>
+    </div>
+
+    <main id="cardsGrid" class="cards-grid" aria-live="polite"></main>
+
+    <footer class="app-footer">
+      <span>数据说明：覆盖交大闵行校区 9 大就餐点共 34 个代表性窗口，价格为校园参考均价；地图坐标源自 OpenStreetMap。</span>
+      <button id="frogEggBtn" class="btn btn-ghost" type="button"><img class="btn-mini-icon standee-mini" src="./assets/standee-frog.png" alt=""> 今日校园流动立牌观测点</button>
+    </footer>
+  </div>
+
+  <!-- 弹窗：大肥鱼盲盒 & 流动奶蛙立牌 -->
+  <div id="modalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div id="modalGraphic"></div>
+      <h2 id="modalTitle" class="modal-title"></h2>
+      <p id="modalDesc" class="modal-desc"></p>
+      <div id="modalBody" class="modal-pick-box"></div>
+      <div id="modalActions" class="modal-actions"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="./data.js"></script>
+  <script src="./recommender.js"></script>
+  <script src="./campus-map.js"></script>
+  <script src="./online-map.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,213 @@
+'use strict';
+
+const assert = require('assert');
+const { SJTU_CANTEEN_WINDOWS } = require('./data.js');
+const {
+  parseNaturalQuery,
+  recommendWindows,
+  pickBlindBox
+} = require('./recommender.js');
+const {
+  MAP_WIDTH,
+  MAP_HEIGHT,
+  CAMPUS_LOCATIONS,
+  CAMPUS_LANDMARKS,
+  estimateRoute,
+  renderCampusMapSvg
+} = require('./campus-map.js');
+const {
+  CAMPUS_BOUNDS_WGS84,
+  REAL_CAMPUS_LOCATIONS,
+  REAL_CAMPUS_LANDMARKS,
+  wgs84ToGcj02,
+  isInsideCampus,
+  estimateRealRoute
+} = require('./online-map.js');
+
+let passed = 0;
+function test(name, fn) {
+  fn();
+  passed += 1;
+  console.log('PASS:', name);
+}
+
+test('Dataset integrity: >=30 windows, 9 canteens, 3 dramaTag items, valid numbers', () => {
+  assert(SJTU_CANTEEN_WINDOWS.length >= 30, 'Expected >= 30 windows');
+  const canteens = new Set(SJTU_CANTEEN_WINDOWS.map(w => w.canteenShort));
+  for (const required of ['一餐', '二餐', '三餐', '四餐', '五餐', '六餐', '七餐', '玉兰苑', '哈乐']) {
+    assert(canteens.has(required), `Missing canteen: ${required}`);
+  }
+  const dramaItems = SJTU_CANTEEN_WINDOWS.filter(w => Boolean(w.dramaTag));
+  assert.strictEqual(dramaItems.length, 3, 'Expected exactly 3 short-drama featured dishes');
+  for (const w of SJTU_CANTEEN_WINDOWS) {
+    assert(typeof w.priceMin === 'number' && typeof w.priceMax === 'number' && typeof w.priceAvg === 'number');
+    assert(w.priceMin <= w.priceAvg && w.priceAvg <= w.priceMax, `Invalid price range on ${w.id}`);
+    assert(Number.isInteger(w.spicyLevel) && w.spicyLevel >= 0 && w.spicyLevel <= 3, `Invalid spicyLevel on ${w.id}`);
+  }
+});
+
+test('Natural language parser handles negation, budget, landmarks, period, payment, frog Easter egg', () => {
+  const q1 = parseNaturalQuery('不要辣 不吃面 15块以内');
+  assert.strictEqual(q1.negatedSpicy, true);
+  assert.strictEqual(q1.maxSpicy, 0);
+  assert(q1.excludedCategories.includes('面粉'));
+  assert.strictEqual(q1.maxBudget, 15);
+
+  const q2 = parseNaturalQuery('包图写完代码想吃夜宵');
+  assert(q2.canteens.includes('一餐'));
+  assert.strictEqual(q2.mealPeriod, '夜宵');
+
+  const q3 = parseNaturalQuery('电院早八 微信支付 流动奶蛙');
+  assert(q3.canteens.includes('五餐'));
+  assert.strictEqual(q3.mealPeriod, '早餐');
+  assert.strictEqual(q3.requiresExternalPay, true);
+  assert.strictEqual(q3.easterEggFrog, true);
+});
+
+test('Browse mode (empty query) returns null matchPercent and puts 3 drama dishes first', () => {
+  const res = recommendWindows(SJTU_CANTEEN_WINDOWS, { text: '' });
+  assert.strictEqual(res.hasActiveQuery, false);
+  assert.strictEqual(res.results.length, SJTU_CANTEEN_WINDOWS.length);
+  assert.strictEqual(res.results[0].matchPercent, null);
+  assert(res.results.slice(0, 3).every(r => Boolean(r.item.dramaTag)));
+});
+
+test('Scenario 1: 包图写完代码想吃麻辣烤鱼 -> Top 1 is 一餐烤鱼 (>=85%)', () => {
+  const res = recommendWindows(SJTU_CANTEEN_WINDOWS, { text: '包图写完代码想吃麻辣烤鱼' });
+  assert.strictEqual(res.topMatches[0].item.id, 'c1-grilled-fish');
+  assert(res.topMatches[0].matchPercent >= 85, `Got ${res.topMatches[0].matchPercent}`);
+});
+
+test('Scenario 2: 早八在二餐想吃蛋堡 10块以内 -> Top 1 is 二餐蛋堡 (>=85%)', () => {
+  const res = recommendWindows(SJTU_CANTEEN_WINDOWS, { text: '早八在二餐想吃蛋堡 10块以内' });
+  assert.strictEqual(res.topMatches[0].item.id, 'c2-egg-burger');
+  assert(res.topMatches[0].matchPercent >= 85, `Got ${res.topMatches[0].matchPercent}`);
+});
+
+test('Scenario 3: 午饭想吃二餐咖喱蛋包饭 -> Top 1 is 二餐咖喱蛋包饭 (>=85%)', () => {
+  const res = recommendWindows(SJTU_CANTEEN_WINDOWS, { text: '午饭想吃二餐咖喱蛋包饭' });
+  assert.strictEqual(res.topMatches[0].item.id, 'c2-curry-omurice');
+  assert(res.topMatches[0].matchPercent >= 85, `Got ${res.topMatches[0].matchPercent}`);
+});
+
+test('Scenario 4: 不想吃辣 清淡 减脂 -> Top 3 all spicyLevel 0', () => {
+  const res = recommendWindows(SJTU_CANTEEN_WINDOWS, { text: '不想吃辣 清淡 减脂' });
+  const top3 = res.topMatches.slice(0, 3);
+  assert.strictEqual(top3.length, 3);
+  assert(top3.every(r => r.item.spicyLevel === 0), 'Top 3 should all be non-spicy');
+  const maxNonSpicy = Math.max(...res.results.filter(r => r.item.spicyLevel === 0).map(r => r.matchPercent));
+  const minSpicy2Plus = Math.max(...res.results.filter(r => r.item.spicyLevel >= 2).map(r => r.matchPercent));
+  assert(maxNonSpicy > minSpicy2Plus, 'Non-spicy should clearly outrank spicy >= 2');
+});
+
+test('Scenario 5: 冬天和室友聚餐 寿喜锅 -> Top 1 is 七餐寿喜锅', () => {
+  const res = recommendWindows(SJTU_CANTEEN_WINDOWS, { text: '冬天和室友聚餐 寿喜锅' });
+  assert.strictEqual(res.topMatches[0].item.id, 'c7-sukiyaki');
+});
+
+test('Scenario 6: 校外朋友来玩 微信支付 鸡蛋灌饼 -> Top 1 is 玉兰饼家', () => {
+  const res = recommendWindows(SJTU_CANTEEN_WINDOWS, { text: '校外朋友来玩 微信支付 鸡蛋灌饼' });
+  assert.strictEqual(res.topMatches[0].item.id, 'yl-egg-pancake');
+});
+
+test('Scenario 7: Impossible/gibberish query -> no NaN, safe fallback', () => {
+  const res = recommendWindows(SJTU_CANTEEN_WINDOWS, { text: 'zxqvbnm 5块以内吃烤鱼' });
+  assert(res.results.every(r => Number.isFinite(r.matchPercent)));
+  assert(res.topMatches.length > 0 && res.topMatches.length <= SJTU_CANTEEN_WINDOWS.length);
+});
+
+test('Determinism: identical inputs produce identical rankings & percentages', () => {
+  const a = recommendWindows(SJTU_CANTEEN_WINDOWS, { text: '二餐 麻辣香锅', maxBudget: 30 });
+  const b = recommendWindows(SJTU_CANTEEN_WINDOWS, { text: '二餐 麻辣香锅', maxBudget: 30 });
+  assert.deepStrictEqual(
+    a.results.map(r => [r.item.id, r.matchPercent]),
+    b.results.map(r => [r.item.id, r.matchPercent])
+  );
+});
+
+test('Blind box handles empty array safely and returns valid item', () => {
+  assert.strictEqual(pickBlindBox([]), null);
+  const res = recommendWindows(SJTU_CANTEEN_WINDOWS, { text: '二餐 午饭' });
+  const picked = pickBlindBox(res.topMatches, () => 0.15);
+  assert(picked && res.topMatches.some(r => r.item.id === picked.item.id));
+});
+
+test('SVG map locations cover every canteen inside valid SJTU map bounds', () => {
+  const canteens = new Set(SJTU_CANTEEN_WINDOWS.map(w => w.canteenShort));
+  for (const c of canteens) {
+    const loc = CAMPUS_LOCATIONS[c];
+    assert(loc, `Missing map coordinates for ${c}`);
+    assert(loc.x >= 0 && loc.x <= MAP_WIDTH, `Out-of-bounds x for ${c}`);
+    assert(loc.y >= 0 && loc.y <= MAP_HEIGHT, `Out-of-bounds y for ${c}`);
+  }
+});
+
+test('SVG route sanity: 包图 -> 一餐 is much closer than 包图 -> 七餐', () => {
+  const near = estimateRoute('baotu', '一餐');
+  const far = estimateRoute('baotu', '七餐');
+  assert(near && far);
+  assert(near.meters < far.meters, `Expected ${near.meters} < ${far.meters}`);
+  assert.strictEqual(near.crossesRiver, false);
+  assert.strictEqual(far.crossesRiver, true);
+});
+
+test('All SVG (landmark, canteen) route pairs return finite positive metrics', () => {
+  for (const lm of CAMPUS_LANDMARKS) {
+    for (const c of Object.keys(CAMPUS_LOCATIONS)) {
+      const route = estimateRoute(lm.key, c);
+      assert(route && Number.isFinite(route.meters) && route.meters > 0);
+      assert(Number.isFinite(route.walkMins) && route.walkMins >= 1);
+      assert(Number.isFinite(route.bikeMins) && route.bikeMins >= 1);
+      assert(Array.isArray(route.points) && route.points.length >= 2);
+      assert(typeof route.tip === 'string' && route.tip.length > 0);
+    }
+  }
+});
+
+test('renderCampusMapSvg outputs valid SVG with escaped target details', () => {
+  const svg = renderCampusMapSvg({
+    selectedCanteen: '一餐',
+    selectedWindow: SJTU_CANTEEN_WINDOWS.find(w => w.id === 'c1-grilled-fish'),
+    startKey: 'baotu',
+    highlightedCanteens: ['一餐', '二餐'],
+    zoomed: false
+  });
+  assert(svg.startsWith('<svg') && svg.endsWith('</svg>'));
+  assert(svg.includes('特色烤鱼档口'));
+  assert(svg.includes('一餐'));
+});
+
+test('Online real WGS-84 locations all lie inside SJTU Minhang campus bounds', () => {
+  const canteens = new Set(SJTU_CANTEEN_WINDOWS.map(w => w.canteenShort));
+  for (const c of canteens) {
+    const loc = REAL_CAMPUS_LOCATIONS[c];
+    assert(loc, `Missing real coordinates for ${c}`);
+    assert(loc.lat >= CAMPUS_BOUNDS_WGS84.south && loc.lat <= CAMPUS_BOUNDS_WGS84.north, `Bad lat for ${c}`);
+    assert(loc.lon >= CAMPUS_BOUNDS_WGS84.west && loc.lon <= CAMPUS_BOUNDS_WGS84.east, `Bad lon for ${c}`);
+  }
+});
+
+test('wgs84ToGcj02 produces expected Shanghai GCJ-02 shift', () => {
+  const wgs = { lat: 31.024741, lon: 121.426338 };
+  const gcj = wgs84ToGcj02(wgs.lat, wgs.lon);
+  const dLat = gcj.lat - wgs.lat;
+  const dLon = gcj.lon - wgs.lon;
+  assert(dLon > 0.001 && dLon < 0.008, `Unexpected dLon: ${dLon}`);
+  assert(dLat > -0.004 && dLat < 0.002, `Unexpected dLat: ${dLat}`);
+});
+
+test('Real route sanity: 包图 -> 一餐 < 250m and 包图 -> 六餐 > 1200m', () => {
+  const baotu = REAL_CAMPUS_LANDMARKS.find(l => l.key === 'baotu');
+  const near = estimateRealRoute(baotu, '一餐');
+  const far = estimateRealRoute(baotu, '六餐');
+  assert(near && far);
+  assert(near.meters < 250, `Expected near < 250m, got ${near.meters}`);
+  assert(far.meters > 1200, `Expected far > 1200m, got ${far.meters}`);
+});
+
+test('isInsideCampus accepts 包图 and rejects Tiananmen Square', () => {
+  assert.strictEqual(isInsideCampus(31.024741, 121.426338), true);
+  assert.strictEqual(isInsideCampus(39.9087, 116.3975), false);
+});
+
+console.log(`\nALL ${passed} TESTS PASSED`);

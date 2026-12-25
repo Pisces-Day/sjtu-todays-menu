@@ -1,0 +1,456 @@
+(function (root) {
+  'use strict';
+
+  var CAMPUS_BOUNDS_WGS84 = {
+    south: 31.0180,
+    west: 121.4180,
+    north: 31.0365,
+    east: 121.4460,
+    centerLat: 31.0272,
+    centerLon: 121.4315
+  };
+
+  // 上海交通大学闵行校区真实 OSM WGS-84 坐标
+  var REAL_CAMPUS_LOCATIONS = {
+    '一餐': {
+      name: '第一餐饮大楼（一餐）',
+      short: '一餐',
+      lat: 31.024126,
+      lon: 121.427285,
+      zone: '西区核心',
+      desc: '紧邻包玉刚图书馆与上中下院，西区教学区 CBD'
+    },
+    '二餐': {
+      name: '第二餐饮大楼（二餐）',
+      short: '二餐',
+      lat: 31.024876,
+      lon: 121.431689,
+      zone: '东区大转盘旁',
+      desc: '东一/东二区之间，近东上中下院，交大顶流人气食堂'
+    },
+    '三餐': {
+      name: '第三餐饮大楼（三餐）',
+      short: '三餐',
+      lat: 31.028649,
+      lon: 121.428496,
+      zone: '北中/捭阖塘',
+      desc: '宿舍区旁，毗邻捭阖塘荷花池与瑞幸咖啡'
+    },
+    '四餐': {
+      name: '第四餐饮大楼（四餐）',
+      short: '四餐',
+      lat: 31.027120,
+      lon: 121.422253,
+      zone: '西区/理科区',
+      desc: '正对李政道图书馆，近理科群楼与霍英东体育馆'
+    },
+    '五餐': {
+      name: '第五餐饮大楼（五餐）',
+      short: '五餐',
+      lat: 31.025608,
+      lon: 121.436700,
+      zone: '电院/软件区',
+      desc: '电院群楼西侧、软件大楼北侧，工科师生根据地'
+    },
+    '六餐': {
+      name: '第六餐饮大楼（六餐）',
+      short: '六餐',
+      lat: 31.031206,
+      lon: 121.440044,
+      zone: '东北部科研区',
+      desc: '临近生药与船建学院，环境清幽'
+    },
+    '七餐': {
+      name: '第七餐饮大楼（七餐）',
+      short: '七餐',
+      lat: 31.031599,
+      lon: 121.436484,
+      zone: '医学大楼广场',
+      desc: '文选医学大楼与转化医学大楼之间，冬日寿喜锅圣地'
+    },
+    '玉兰苑': {
+      name: '玉兰苑',
+      short: '玉兰苑',
+      lat: 31.025439,
+      lon: 121.426717,
+      zone: '西区生活带',
+      desc: '紧邻一餐，支持微信/支付宝校外支付'
+    },
+    '哈乐': {
+      name: '哈乐餐厅',
+      short: '哈乐',
+      lat: 31.022740,
+      lon: 121.427819,
+      zone: '西一区周边',
+      desc: '西区公寓附近，早点与快手简餐便利点'
+    }
+  };
+
+  var REAL_CAMPUS_LANDMARKS = [
+    { key: 'baotu', name: '包玉刚图书馆', short: '包图', lat: 31.024741, lon: 121.426338 },
+    { key: 'dongshang', name: '东上院', short: '东上院', lat: 31.023549, lon: 121.434338 },
+    { key: 'seiee', name: '电院群楼', short: '电院', lat: 31.027205, lon: 121.437708 },
+    { key: 'tdli', name: '李政道图书馆', short: '李图', lat: 31.027297, lon: 121.421719 },
+    { key: 'kaixuan', name: '凯旋门（东川路）', short: '凯旋门', lat: 31.024591, lon: 121.440846 },
+    { key: 'siyuanmen', name: '东川路南门（思源门）', short: '思源门', lat: 31.020350, lon: 121.429520 }
+  ];
+
+  var LANDMARK_BY_KEY = {};
+  for (var i = 0; i < REAL_CAMPUS_LANDMARKS.length; i++) {
+    LANDMARK_BY_KEY[REAL_CAMPUS_LANDMARKS[i].key] = REAL_CAMPUS_LANDMARKS[i];
+  }
+
+  // WGS-84 -> GCJ-02（高德火星坐标纠偏，避免 ~500m 偏移）
+  var PI = Math.PI;
+  var AXIS = 6378245.0;
+  var EE = 0.00669342162296594323;
+
+  function transformLat(x, y) {
+    var ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+    ret += (20.0 * Math.sin(6.0 * x * PI) + 20.0 * Math.sin(2.0 * x * PI)) * 2.0 / 3.0;
+    ret += (20.0 * Math.sin(y * PI) + 40.0 * Math.sin(y / 3.0 * PI)) * 2.0 / 3.0;
+    ret += (160.0 * Math.sin(y / 12.0 * PI) + 320 * Math.sin(y * PI / 30.0)) * 2.0 / 3.0;
+    return ret;
+  }
+
+  function transformLon(x, y) {
+    var ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+    ret += (20.0 * Math.sin(6.0 * x * PI) + 20.0 * Math.sin(2.0 * x * PI)) * 2.0 / 3.0;
+    ret += (20.0 * Math.sin(x * PI) + 40.0 * Math.sin(x / 3.0 * PI)) * 2.0 / 3.0;
+    ret += (150.0 * Math.sin(x / 12.0 * PI) + 300.0 * Math.sin(x / 30.0 * PI)) * 2.0 / 3.0;
+    return ret;
+  }
+
+  function wgs84ToGcj02(lat, lon) {
+    if (lon < 72.004 || lon > 137.8347 || lat < 0.8293 || lat > 55.8271) {
+      return { lat: lat, lon: lon };
+    }
+    var dLat = transformLat(lon - 105.0, lat - 35.0);
+    var dLon = transformLon(lon - 105.0, lat - 35.0);
+    var radLat = lat / 180.0 * PI;
+    var magic = Math.sin(radLat);
+    magic = 1 - EE * magic * magic;
+    var sqrtMagic = Math.sqrt(magic);
+    dLat = (dLat * 180.0) / ((AXIS * (1 - EE)) / (magic * sqrtMagic) * PI);
+    dLon = (dLon * 180.0) / (AXIS / sqrtMagic * Math.cos(radLat) * PI);
+    return { lat: lat + dLat, lon: lon + dLon };
+  }
+
+  function isInsideCampus(lat, lon) {
+    var pad = 0.002;
+    return (
+      lat >= CAMPUS_BOUNDS_WGS84.south - pad &&
+      lat <= CAMPUS_BOUNDS_WGS84.north + pad &&
+      lon >= CAMPUS_BOUNDS_WGS84.west - pad &&
+      lon <= CAMPUS_BOUNDS_WGS84.east + pad
+    );
+  }
+
+  function haversineMeters(lat1, lon1, lat2, lon2) {
+    var R = 6371000;
+    var dLat = (lat2 - lat1) * PI / 180;
+    var dLon = (lon2 - lon1) * PI / 180;
+    var a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * PI / 180) * Math.cos(lat2 * PI / 180) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function estimateRealRoute(startCoord, canteenShort) {
+    var start = startCoord || LANDMARK_BY_KEY.baotu;
+    var dest = REAL_CAMPUS_LOCATIONS[canteenShort];
+    if (!dest) return null;
+
+    var straight = haversineMeters(start.lat, start.lon, dest.lat, dest.lon);
+    var meters = Math.max(30, Math.round((straight * 1.22) / 10) * 10);
+    var walkMins = Math.max(1, Math.round(meters / 75));
+    var bikeMins = Math.max(1, Math.round(meters / 230));
+
+    var tip;
+    if (meters <= 250) {
+      tip = '就在附近！步行约 ' + walkMins + ' 分钟直达，趁热冲～';
+    } else if (walkMins <= 8) {
+      tip = '沿着校内林荫道走约 ' + walkMins + ' 分钟，顺便吹吹风消消食。';
+    } else {
+      tip = '横跨校园距离稍远，建议扫辆小蓝车约 ' + bikeMins + ' 分钟更省脚力！';
+    }
+
+    return {
+      start: start,
+      dest: dest,
+      meters: meters,
+      walkMins: walkMins,
+      bikeMins: bikeMins,
+      tip: tip
+    };
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function createOnlineMapController(opts) {
+    var leafletEl = opts.leafletEl;
+    var svgEl = opts.svgEl;
+    var onSelectCanteen = opts.onSelectCanteen || function () {};
+    var onModeChange = opts.onModeChange || function () {};
+
+    var hasLeaflet = typeof root.L !== 'undefined' && Boolean(leafletEl);
+    var mode = hasLeaflet ? 'amap' : 'svg';
+    var map = null;
+    var tileLayer = null;
+    var markersLayer = null;
+    var lastState = null;
+
+    function projectCoord(lat, lon) {
+      if (mode === 'amap') {
+        var g = wgs84ToGcj02(lat, lon);
+        return [g.lat, g.lon];
+      }
+      return [lat, lon];
+    }
+
+    function getCampusLatLngBounds() {
+      var sw = projectCoord(CAMPUS_BOUNDS_WGS84.south, CAMPUS_BOUNDS_WGS84.west);
+      var ne = projectCoord(CAMPUS_BOUNDS_WGS84.north, CAMPUS_BOUNDS_WGS84.east);
+      return root.L.latLngBounds(sw, ne);
+    }
+
+    function ensureLeafletMap() {
+      if (!hasLeaflet || map) return;
+      var bounds = getCampusLatLngBounds();
+      map = root.L.map(leafletEl, {
+        center: bounds.getCenter(),
+        zoom: 15,
+        minZoom: 15,
+        maxZoom: 18,
+        maxBounds: bounds.pad(0.18),
+        maxBoundsViscosity: 0.9,
+        zoomControl: true,
+        attributionControl: true
+      });
+      markersLayer = root.L.layerGroup().addTo(map);
+      applyTileLayer();
+      map.fitBounds(bounds, { padding: [18, 18] });
+    }
+
+    function applyTileLayer() {
+      if (!map) return;
+      if (tileLayer) {
+        map.removeLayer(tileLayer);
+        tileLayer = null;
+      }
+      if (mode === 'amap') {
+        tileLayer = root.L.tileLayer(
+          'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}',
+          {
+            subdomains: ['1', '2', '3', '4'],
+            maxZoom: 18,
+            attribution: '&copy; 高德地图 · 交大闵行校区'
+          }
+        ).addTo(map);
+      } else if (mode === 'osm') {
+        tileLayer = root.L.tileLayer(
+          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap contributors'
+          }
+        ).addTo(map);
+      }
+    }
+
+    function fitCampus() {
+      if (mode !== 'svg' && map) {
+        map.fitBounds(getCampusLatLngBounds(), { padding: [18, 18], animate: false });
+      }
+    }
+
+    function renderSvgFallback(state) {
+      if (!svgEl || !root.SJTUFood || !root.SJTUFood.renderCampusMapSvg) return;
+      var startKey = (state.startCoord && state.startCoord.key) ? state.startCoord.key : 'baotu';
+      // svg fallback uses old keys where kaixuan maps to dongshang
+      if (startKey === 'kaixuan' || startKey === 'gps') startKey = 'baotu';
+      svgEl.innerHTML = root.SJTUFood.renderCampusMapSvg({
+        selectedCanteen: state.selectedCanteen,
+        selectedWindow: state.selectedWindow,
+        startKey: startKey,
+        highlightedCanteens: state.highlightedCanteens || [],
+        zoomed: false
+      });
+
+      var pins = svgEl.querySelectorAll('.map-pin');
+      for (var p = 0; p < pins.length; p++) {
+        (function (pin) {
+          var handler = function () {
+            onSelectCanteen(pin.getAttribute('data-canteen'));
+          };
+          pin.addEventListener('click', handler);
+          pin.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              handler();
+            }
+          });
+        })(pins[p]);
+      }
+    }
+
+    function renderLeafletMarkers(state) {
+      ensureLeafletMap();
+      if (!map || !markersLayer) return;
+      markersLayer.clearLayers();
+
+      var selectedCanteen = state.selectedCanteen || null;
+      var selectedWindow = state.selectedWindow || null;
+      var startCoord = state.startCoord || LANDMARK_BY_KEY.baotu;
+      var highlighted = {};
+      var list = state.highlightedCanteens || [];
+      for (var i = 0; i < list.length; i++) highlighted[list[i]] = true;
+
+      // 路线虚线（保持全地图视角，不放大！）
+      if (selectedCanteen && REAL_CAMPUS_LOCATIONS[selectedCanteen]) {
+        var destLoc = REAL_CAMPUS_LOCATIONS[selectedCanteen];
+        var pStart = projectCoord(startCoord.lat, startCoord.lon);
+        var pDest = projectCoord(destLoc.lat, destLoc.lon);
+
+        root.L.polyline([pStart, pDest], {
+          color: '#D9683F',
+          weight: 4,
+          opacity: 0.92,
+          dashArray: '8 8',
+          className: 'sjtu-route-polyline'
+        }).addTo(markersLayer);
+      }
+
+      // 起点标记
+      var startLatLng = projectCoord(startCoord.lat, startCoord.lon);
+      var startIcon = root.L.divIcon({
+        className: 'sjtu-div-icon',
+        html: '<div class="sjtu-start-pin"><span>起点 · ' + escapeHtml(startCoord.short || '当前') + '</span></div>',
+        iconSize: [0, 0],
+        iconAnchor: [0, 0]
+      });
+      root.L.marker(startLatLng, { icon: startIcon, interactive: false, zIndexOffset: 200 }).addTo(markersLayer);
+
+      // 9 个食堂标记
+      var keys = Object.keys(REAL_CAMPUS_LOCATIONS);
+      for (var k = 0; k < keys.length; k++) {
+        (function (key) {
+          var loc = REAL_CAMPUS_LOCATIONS[key];
+          var isSelected = selectedCanteen === key;
+          var isHighlighted = Boolean(highlighted[key]);
+          var latLng = projectCoord(loc.lat, loc.lon);
+
+          var cls = 'sjtu-pin' + (isSelected ? ' is-selected' : '') + (isHighlighted ? ' is-highlighted' : '');
+          var callout = '';
+          if (isSelected) {
+            var route = estimateRealRoute(startCoord, key);
+            var title = selectedWindow
+              ? selectedWindow.canteenShort + ' · ' + selectedWindow.floor + ' ' + selectedWindow.windowName
+              : loc.name;
+            var sub = route ? ('约 ' + route.meters + 'm · 步行 ' + route.walkMins + ' 分钟') : loc.zone;
+            callout =
+              '<div class="sjtu-callout">' +
+                '<div class="sjtu-callout-title">' + escapeHtml(title) + '</div>' +
+                '<div class="sjtu-callout-sub">' + escapeHtml(sub) + ' 🐸</div>' +
+              '</div>';
+          }
+
+          var html =
+            '<div class="' + cls + '">' +
+              (isSelected ? '<span class="sjtu-pin-pulse"></span>' : '') +
+              '<span class="sjtu-pin-dot"></span>' +
+              '<span class="sjtu-pin-label">' + escapeHtml(loc.short) + '</span>' +
+              callout +
+            '</div>';
+
+          var icon = root.L.divIcon({
+            className: 'sjtu-div-icon',
+            html: html,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0]
+          });
+
+          var marker = root.L.marker(latLng, {
+            icon: icon,
+            zIndexOffset: isSelected ? 600 : (isHighlighted ? 300 : 100),
+            title: loc.name
+          }).addTo(markersLayer);
+
+          marker.on('click', function () {
+            onSelectCanteen(key);
+          });
+        })(keys[k]);
+      }
+    }
+
+    function update(state) {
+      lastState = state;
+      if (mode === 'svg') {
+        leafletEl.classList.add('hidden');
+        svgEl.classList.remove('hidden');
+        renderSvgFallback(state);
+      } else {
+        svgEl.classList.add('hidden');
+        leafletEl.classList.remove('hidden');
+        renderLeafletMarkers(state);
+      }
+    }
+
+    function setMode(nextMode) {
+      if ((nextMode === 'amap' || nextMode === 'osm') && !hasLeaflet) {
+        mode = 'svg';
+      } else {
+        mode = nextMode;
+      }
+      if (mode !== 'svg' && map) {
+        applyTileLayer();
+        fitCampus();
+      }
+      if (lastState) update(lastState);
+      if (mode !== 'svg') invalidateSize();
+      onModeChange(mode);
+    }
+
+    function invalidateSize() {
+      if (map && mode !== 'svg') {
+        setTimeout(function () {
+          map.invalidateSize();
+          fitCampus();
+        }, 120);
+      }
+    }
+
+    return {
+      update: update,
+      setMode: setMode,
+      fitCampus: fitCampus,
+      invalidateSize: invalidateSize,
+      getMode: function () { return mode; },
+      hasLeaflet: function () { return hasLeaflet; }
+    };
+  }
+
+  var api = {
+    CAMPUS_BOUNDS_WGS84: CAMPUS_BOUNDS_WGS84,
+    REAL_CAMPUS_LOCATIONS: REAL_CAMPUS_LOCATIONS,
+    REAL_CAMPUS_LANDMARKS: REAL_CAMPUS_LANDMARKS,
+    wgs84ToGcj02: wgs84ToGcj02,
+    isInsideCampus: isInsideCampus,
+    haversineMeters: haversineMeters,
+    estimateRealRoute: estimateRealRoute,
+    createOnlineMapController: createOnlineMapController
+  };
+
+  root.SJTUFood = Object.assign(root.SJTUFood || {}, api);
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
