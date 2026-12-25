@@ -2,13 +2,32 @@
   'use strict';
 
   var CAMPUS_BOUNDS_WGS84 = {
-    south: 31.0180,
-    west: 121.4180,
-    north: 31.0365,
-    east: 121.4460,
-    centerLat: 31.0272,
-    centerLon: 121.4315
+    south: 31.01895,
+    west: 121.41843,
+    north: 31.03588,
+    east: 121.44598,
+    centerLat: 31.02741,
+    centerLon: 121.43220
   };
+
+  // 上海交通大学（闵行校区）精确围墙轮廓（OSM way 288249651，44 点闭合多边形）
+  var CAMPUS_POLYGON_WGS84 = [
+    [31.02951, 121.41843], [31.02813, 121.41903], [31.02799, 121.41909],
+    [31.02488, 121.42043], [31.02246, 121.42149], [31.01895, 121.42300],
+    [31.01989, 121.42588], [31.02006, 121.42640], [31.02030, 121.42712],
+    [31.01998, 121.42729], [31.01987, 121.42772], [31.02070, 121.43038],
+    [31.02102, 121.43026], [31.02119, 121.43090], [31.02090, 121.43101],
+    [31.02125, 121.43214], [31.02144, 121.43206], [31.02407, 121.44028],
+    [31.02447, 121.44043], [31.02459, 121.44085], [31.02469, 121.44120],
+    [31.02454, 121.44163], [31.02545, 121.44467], [31.02578, 121.44589],
+    [31.02593, 121.44598], [31.02620, 121.44593], [31.02712, 121.44553],
+    [31.02839, 121.44496], [31.03043, 121.44406], [31.03585, 121.44180],
+    [31.03574, 121.44102], [31.03571, 121.44045], [31.03573, 121.43984],
+    [31.03581, 121.43919], [31.03588, 121.43864], [31.03510, 121.43628],
+    [31.03507, 121.43620], [31.03381, 121.43224], [31.03379, 121.43220],
+    [31.03261, 121.42861], [31.03207, 121.42684], [31.03032, 121.42107],
+    [31.03029, 121.42097], [31.02951, 121.41843]
+  ];
 
   // 上海交通大学闵行校区真实 OSM WGS-84 坐标
   var REAL_CAMPUS_LOCATIONS = {
@@ -92,7 +111,7 @@
     { key: 'seiee', name: '电院群楼', short: '电院', lat: 31.027205, lon: 121.437708 },
     { key: 'tdli', name: '李政道图书馆', short: '李图', lat: 31.027297, lon: 121.421719 },
     { key: 'kaixuan', name: '凯旋门（东川路）', short: '凯旋门', lat: 31.024591, lon: 121.440846 },
-    { key: 'siyuanmen', name: '东川路南门（思源门）', short: '思源门', lat: 31.020350, lon: 121.429520 }
+    { key: 'siyuanmen', name: '东川路南门（思源门）', short: '思源门', lat: 31.02095, lon: 121.42952 }
   ];
 
   var LANDMARK_BY_KEY = {};
@@ -204,8 +223,10 @@
     var mode = hasLeaflet ? 'amap' : 'svg';
     var map = null;
     var tileLayer = null;
+    var maskLayer = null;
     var markersLayer = null;
     var lastState = null;
+    var resizeTimer = null;
 
     function projectCoord(lat, lon) {
       if (mode === 'amap') {
@@ -221,22 +242,67 @@
       return root.L.latLngBounds(sw, ne);
     }
 
+    function renderCampusMask() {
+      if (!map || !maskLayer) return;
+      maskLayer.clearLayers();
+      var worldRing = [
+        [30.5, 120.5],
+        [30.5, 122.5],
+        [31.6, 122.5],
+        [31.6, 120.5]
+      ];
+      var campusHole = CAMPUS_POLYGON_WGS84.map(function (pt) {
+        return projectCoord(pt[0], pt[1]);
+      });
+      // 仅保留交大闵行校区区域，校外以暖米色纸纹遮罩柔和隐去
+      root.L.polygon([worldRing, campusHole], {
+        stroke: false,
+        fillColor: '#F5EFE2',
+        fillOpacity: 0.96,
+        interactive: false
+      }).addTo(maskLayer);
+      root.L.polygon(campusHole, {
+        color: '#CBB9A0',
+        weight: 2.5,
+        fill: false,
+        interactive: false
+      }).addTo(maskLayer);
+    }
+
     function ensureLeafletMap() {
       if (!hasLeaflet || map) return;
       var bounds = getCampusLatLngBounds();
       map = root.L.map(leafletEl, {
         center: bounds.getCenter(),
         zoom: 15,
-        minZoom: 15,
+        zoomSnap: 0,
+        zoomDelta: 0.25,
+        wheelPxPerZoomLevel: 100,
+        minZoom: 14,
         maxZoom: 18,
-        maxBounds: bounds.pad(0.18),
-        maxBoundsViscosity: 0.9,
+        maxBounds: bounds,
+        maxBoundsViscosity: 1.0,
+        bounceAtZoomLimits: false,
         zoomControl: true,
         attributionControl: true
       });
+      if (map.attributionControl && typeof map.attributionControl.setPrefix === 'function') {
+        map.attributionControl.setPrefix(false);
+      }
+      maskLayer = root.L.layerGroup().addTo(map);
       markersLayer = root.L.layerGroup().addTo(map);
       applyTileLayer();
-      map.fitBounds(bounds, { padding: [18, 18] });
+      renderCampusMask();
+      fitCampus();
+
+      if (typeof root.addEventListener === 'function') {
+        root.addEventListener('resize', function () {
+          if (resizeTimer) clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(function () {
+            invalidateSize();
+          }, 150);
+        });
+      }
     }
 
     function applyTileLayer() {
@@ -267,7 +333,11 @@
 
     function fitCampus() {
       if (mode !== 'svg' && map) {
-        map.fitBounds(getCampusLatLngBounds(), { padding: [18, 18], animate: false });
+        var bounds = getCampusLatLngBounds();
+        map.setMaxBounds(bounds);
+        var fitZoom = map.getBoundsZoom(bounds, false);
+        map.setMinZoom(fitZoom);
+        map.setView(bounds.getCenter(), fitZoom, { animate: false });
       }
     }
 
@@ -411,6 +481,7 @@
       }
       if (mode !== 'svg' && map) {
         applyTileLayer();
+        renderCampusMask();
         fitCampus();
       }
       if (lastState) update(lastState);
@@ -439,6 +510,7 @@
 
   var api = {
     CAMPUS_BOUNDS_WGS84: CAMPUS_BOUNDS_WGS84,
+    CAMPUS_POLYGON_WGS84: CAMPUS_POLYGON_WGS84,
     REAL_CAMPUS_LOCATIONS: REAL_CAMPUS_LOCATIONS,
     REAL_CAMPUS_LANDMARKS: REAL_CAMPUS_LANDMARKS,
     wgs84ToGcj02: wgs84ToGcj02,

@@ -17,6 +17,7 @@ const {
 } = require('./campus-map.js');
 const {
   CAMPUS_BOUNDS_WGS84,
+  CAMPUS_POLYGON_WGS84,
   REAL_CAMPUS_LOCATIONS,
   REAL_CAMPUS_LANDMARKS,
   wgs84ToGcj02,
@@ -208,6 +209,19 @@ test('Real route sanity: 包图 -> 一餐 < 250m and 包图 -> 六餐 > 1200m', 
 test('isInsideCampus accepts 包图 and rejects Tiananmen Square', () => {
   assert.strictEqual(isInsideCampus(31.024741, 121.426338), true);
   assert.strictEqual(isInsideCampus(39.9087, 116.3975), false);
+});
+
+test('CAMPUS_POLYGON_WGS84 is a closed polygon matching CAMPUS_BOUNDS_WGS84', () => {
+  assert(Array.isArray(CAMPUS_POLYGON_WGS84) && CAMPUS_POLYGON_WGS84.length >= 20);
+  const first = CAMPUS_POLYGON_WGS84[0];
+  const last = CAMPUS_POLYGON_WGS84[CAMPUS_POLYGON_WGS84.length - 1];
+  assert.deepStrictEqual(first, last, 'Polygon must be closed');
+  const lats = CAMPUS_POLYGON_WGS84.map(p => p[0]);
+  const lons = CAMPUS_POLYGON_WGS84.map(p => p[1]);
+  assert(Math.abs(Math.min(...lats) - CAMPUS_BOUNDS_WGS84.south) < 0.0005);
+  assert(Math.abs(Math.max(...lats) - CAMPUS_BOUNDS_WGS84.north) < 0.0005);
+  assert(Math.abs(Math.min(...lons) - CAMPUS_BOUNDS_WGS84.west) < 0.0005);
+  assert(Math.abs(Math.max(...lons) - CAMPUS_BOUNDS_WGS84.east) < 0.0005);
 });
 
 console.log(`\nALL ${passed} TESTS PASSED`);

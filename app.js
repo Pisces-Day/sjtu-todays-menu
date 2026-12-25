@@ -105,6 +105,10 @@
       btns[i].classList.toggle('active', m === activeMode);
     }
     els.mapFitBtn.classList.toggle('hidden', activeMode === 'svg');
+    var mapCanvas = els.leafletMapEl ? els.leafletMapEl.parentElement : null;
+    if (mapCanvas) {
+      mapCanvas.classList.toggle('is-real-map', activeMode !== 'svg');
+    }
   }
 
   var mapController = NS.createOnlineMapController({
@@ -752,7 +756,9 @@
     for (var i = 0; i < modeBtns.length; i++) {
       modeBtns[i].addEventListener('click', function (ev) {
         var nextMode = ev.currentTarget.getAttribute('data-mode');
+        updateModeTabs(nextMode);
         mapController.setMode(nextMode);
+        mapController.invalidateSize();
       });
     }
 
