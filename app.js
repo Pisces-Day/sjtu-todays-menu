@@ -49,12 +49,13 @@
     frogEggBtn: document.getElementById('frogEggBtn'),
     mapSection: document.getElementById('mapSection'),
     mapStatusText: document.getElementById('mapStatusText'),
-    mapFitBtn: document.getElementById('mapFitBtn'),
     mapToggleBtn: document.getElementById('mapToggleBtn'),
     mapBody: document.getElementById('mapBody'),
     mapStartFilters: document.getElementById('mapStartFilters'),
     gpsBtn: document.getElementById('gpsBtn'),
+    leafletViewport: document.getElementById('leafletViewport'),
     leafletMapEl: document.getElementById('leafletMapEl'),
+    mapAttrib: document.getElementById('mapAttrib'),
     svgMapEl: document.getElementById('svgMapEl'),
     mapRouteInfo: document.getElementById('mapRouteInfo'),
     modalBackdrop: document.getElementById('modalBackdrop'),
@@ -104,16 +105,13 @@
       var m = btns[i].getAttribute('data-mode');
       btns[i].classList.toggle('active', m === activeMode);
     }
-    els.mapFitBtn.classList.toggle('hidden', activeMode === 'svg');
-    var mapCanvas = els.leafletMapEl ? els.leafletMapEl.parentElement : null;
-    if (mapCanvas) {
-      mapCanvas.classList.toggle('is-real-map', activeMode !== 'svg');
-    }
   }
 
   var mapController = NS.createOnlineMapController({
+    viewportEl: els.leafletViewport,
     leafletEl: els.leafletMapEl,
     svgEl: els.svgMapEl,
+    attribEl: els.mapAttrib,
     onSelectCanteen: function (canteen) {
       state.mapSelectedCanteen = canteen;
       state.mapCollapsed = false;
@@ -741,10 +739,6 @@
     });
 
     els.shareBtn.addEventListener('click', copyShareLink);
-
-    els.mapFitBtn.addEventListener('click', function () {
-      mapController.fitCampus();
-    });
 
     els.mapToggleBtn.addEventListener('click', function () {
       state.mapCollapsed = !state.mapCollapsed;

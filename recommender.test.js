@@ -18,11 +18,13 @@ const {
 const {
   CAMPUS_BOUNDS_WGS84,
   CAMPUS_POLYGON_WGS84,
+  CAMPUS_ROTATION_DEG,
   REAL_CAMPUS_LOCATIONS,
   REAL_CAMPUS_LANDMARKS,
   wgs84ToGcj02,
   isInsideCampus,
-  estimateRealRoute
+  estimateRealRoute,
+  computeRotatedFitZoom
 } = require('./online-map.js');
 
 let passed = 0;
@@ -222,6 +224,12 @@ test('CAMPUS_POLYGON_WGS84 is a closed polygon matching CAMPUS_BOUNDS_WGS84', ()
   assert(Math.abs(Math.max(...lats) - CAMPUS_BOUNDS_WGS84.north) < 0.0005);
   assert(Math.abs(Math.min(...lons) - CAMPUS_BOUNDS_WGS84.west) < 0.0005);
   assert(Math.abs(Math.max(...lons) - CAMPUS_BOUNDS_WGS84.east) < 0.0005);
+});
+
+test('CAMPUS_ROTATION_DEG and computeRotatedFitZoom align SJTU campus cleanly', () => {
+  assert(CAMPUS_ROTATION_DEG > 18 && CAMPUS_ROTATION_DEG < 21, `Unexpected angle: ${CAMPUS_ROTATION_DEG}`);
+  const z = computeRotatedFitZoom(920, 520);
+  assert(Number.isFinite(z) && z >= 14.5 && z <= 17.5, `Unexpected zoom: ${z}`);
 });
 
 console.log(`\nALL ${passed} TESTS PASSED`);

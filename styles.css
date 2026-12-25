@@ -998,38 +998,55 @@ body.phone-mode .map-route-card {
   align-items: center;
 }
 
-.map-canvas.is-real-map {
-  max-width: 760px;
-  margin: 0 auto;
-}
-
-.leaflet-map-el {
+.leaflet-viewport {
+  position: relative;
   width: 100%;
-  aspect-ratio: 140 / 100;
-  height: auto;
-  min-height: 260px;
+  aspect-ratio: 1764 / 1000;
+  overflow: hidden;
   background: #F5EFE2;
-  z-index: 1;
 }
 
-.leaflet-map-el .leaflet-control-attribution {
-  background: rgba(250, 246, 238, 0.82);
+.leaflet-rotated-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 126%;
+  height: 168%;
+  transform: translate(-50%, -50%) rotate(19.516deg);
+  transform-origin: center center;
+  background: #F5EFE2;
+}
+
+.map-compass {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 500;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(61, 44, 34, 0.16));
+}
+
+.map-attrib-pill {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  z-index: 500;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(250, 246, 238, 0.86);
   color: #766154;
   font-size: 10px;
+  font-weight: 600;
+  pointer-events: none;
+  border: 1px solid rgba(74, 53, 40, 0.12);
 }
 
 .svg-map-el {
   width: 100%;
 }
 
-body.phone-mode .map-canvas.is-real-map {
-  max-width: 100%;
-}
-
-body.phone-mode .leaflet-map-el {
-  aspect-ratio: 140 / 100;
-  height: auto;
-  min-height: 220px;
+body.phone-mode .leaflet-viewport {
+  aspect-ratio: 1764 / 1000;
 }
 
 .sjtu-div-icon {
@@ -1039,7 +1056,8 @@ body.phone-mode .leaflet-map-el {
 
 .sjtu-start-pin {
   position: relative;
-  transform: translate(-50%, -100%);
+  transform: translate(-50%, -100%) rotate(-19.516deg);
+  transform-origin: center bottom;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -1058,7 +1076,8 @@ body.phone-mode .leaflet-map-el {
 
 .sjtu-pin {
   position: relative;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) rotate(-19.516deg);
+  transform-origin: center center;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1136,6 +1155,22 @@ body.phone-mode .leaflet-map-el {
   box-shadow: 0 6px 16px rgba(61, 44, 34, 0.32);
   pointer-events: none;
   z-index: 10;
+}
+
+.sjtu-callout.callout-below {
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+
+.sjtu-callout.callout-align-left {
+  left: -10px;
+  transform: none;
+}
+
+.sjtu-callout.callout-align-right {
+  left: auto;
+  right: -10px;
+  transform: none;
 }
 
 .sjtu-callout-title {

@@ -10,6 +10,19 @@
     centerLon: 121.43220
   };
 
+  // 由 OSM way 288249651 实测：东川路相对正东逆时针倾斜 19.516°
+  var CAMPUS_ROTATION_DEG = 19.516;
+  var CAMPUS_ROTATED_CENTER = { lat: 31.027603, lon: 121.432284 };
+  var CAMPUS_ROTATED_SPAN = { lonDeg: 0.02495, latDeg: 0.01415 };
+
+  function computeRotatedFitZoom(viewportW, viewportH) {
+    var w = Math.max(100, Number(viewportW) || 800);
+    var h = Math.max(60, Number(viewportH) || 454);
+    var zW = Math.log((w * 360) / (256 * CAMPUS_ROTATED_SPAN.lonDeg)) / Math.LN2;
+    var zH = Math.log((h * 360) / (256 * CAMPUS_ROTATED_SPAN.latDeg)) / Math.LN2;
+    return Math.min(zW, zH);
+  }
+
   // 上海交通大学（闵行校区）精确围墙轮廓（OSM way 288249651，44 点闭合多边形）
   var CAMPUS_POLYGON_WGS84 = [
     [31.02951, 121.41843], [31.02813, 121.41903], [31.02799, 121.41909],
@@ -214,8 +227,10 @@
   }
 
   function createOnlineMapController(opts) {
+    var viewportEl = opts.viewportEl || opts.leafletEl;
     var leafletEl = opts.leafletEl;
     var svgEl = opts.svgEl;
+    var attribEl = opts.attribEl || null;
     var onSelectCanteen = opts.onSelectCanteen || function () {};
     var onModeChange = opts.onModeChange || function () {};
 
@@ -271,24 +286,19 @@
 
     function ensureLeafletMap() {
       if (!hasLeaflet || map) return;
-      var bounds = getCampusLatLngBounds();
       map = root.L.map(leafletEl, {
-        center: bounds.getCenter(),
-        zoom: 15,
+        center: projectCoord(CAMPUS_ROTATED_CENTER.lat, CAMPUS_ROTATED_CENTER.lon),
+        zoom: 15.5,
         zoomSnap: 0,
-        zoomDelta: 0.25,
-        wheelPxPerZoomLevel: 100,
-        minZoom: 14,
-        maxZoom: 18,
-        maxBounds: bounds,
-        maxBoundsViscosity: 1.0,
-        bounceAtZoomLimits: false,
-        zoomControl: true,
-        attributionControl: true
+        dragging: false,
+        scrollWheelZoom: false,
+        doubleClickZoom: false,
+        touchZoom: false,
+        boxZoom: false,
+        keyboard: false,
+        zoomControl: false,
+        attributionControl: false
       });
-      if (map.attributionControl && typeof map.attributionControl.setPrefix === 'function') {
-        map.attributionControl.setPrefix(false);
-      }
       maskLayer = root.L.layerGroup().addTo(map);
       markersLayer = root.L.layerGroup().addTo(map);
       applyTileLayer();
@@ -316,28 +326,28 @@
           'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}',
           {
             subdomains: ['1', '2', '3', '4'],
-            maxZoom: 18,
-            attribution: '&copy; 高德地图 · 交大闵行校区'
+            maxZoom: 18
           }
         ).addTo(map);
+        if (attribEl) attribEl.textContent = '高德地图 · 交大闵行校区（已旋正）';
       } else if (mode === 'osm') {
         tileLayer = root.L.tileLayer(
           'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
           {
-            maxZoom: 19,
-            attribution: '&copy; OpenStreetMap contributors'
+            maxZoom: 19
           }
         ).addTo(map);
+        if (attribEl) attribEl.textContent = '© OpenStreetMap · 交大闵行校区（已旋正）';
       }
     }
 
     function fitCampus() {
-      if (mode !== 'svg' && map) {
-        var bounds = getCampusLatLngBounds();
-        map.setMaxBounds(bounds);
-        var fitZoom = map.getBoundsZoom(bounds, false);
-        map.setMinZoom(fitZoom);
-        map.setView(bounds.getCenter(), fitZoom, { animate: false });
+      if (mode !== 'svg' && map && viewportEl) {
+        var vw = viewportEl.clientWidth || 800;
+        var vh = viewportEl.clientHeight || Math.round(vw / 1.764);
+        var fitZoom = computeRotatedFitZoom(vw, vh);
+        map.invalidateSize({ animate: false });
+        map.setView(projectCoord(CAMPUS_ROTATED_CENTER.lat, CAMPUS_ROTATED_CENTER.lon), fitZoom, { animate: false });
       }
     }
 
@@ -425,8 +435,12 @@
               ? selectedWindow.canteenShort + ' · ' + selectedWindow.floor + ' ' + selectedWindow.windowName
               : loc.name;
             var sub = route ? ('约 ' + route.meters + 'm · 步行 ' + route.walkMins + ' 分钟') : loc.zone;
+            var calloutCls = 'sjtu-callout';
+            if (loc.lat >= 31.0282) calloutCls += ' callout-below';
+            if (loc.lon <= 121.424) calloutCls += ' callout-align-left';
+            else if (loc.lon >= 121.438) calloutCls += ' callout-align-right';
             callout =
-              '<div class="sjtu-callout">' +
+              '<div class="' + calloutCls + '">' +
                 '<div class="sjtu-callout-title">' + escapeHtml(title) + '</div>' +
                 '<div class="sjtu-callout-sub">' + escapeHtml(sub) + ' 🐸</div>' +
               '</div>';
@@ -463,12 +477,12 @@
     function update(state) {
       lastState = state;
       if (mode === 'svg') {
-        leafletEl.classList.add('hidden');
+        viewportEl.classList.add('hidden');
         svgEl.classList.remove('hidden');
         renderSvgFallback(state);
       } else {
         svgEl.classList.add('hidden');
-        leafletEl.classList.remove('hidden');
+        viewportEl.classList.remove('hidden');
         renderLeafletMarkers(state);
       }
     }
@@ -511,12 +525,16 @@
   var api = {
     CAMPUS_BOUNDS_WGS84: CAMPUS_BOUNDS_WGS84,
     CAMPUS_POLYGON_WGS84: CAMPUS_POLYGON_WGS84,
+    CAMPUS_ROTATION_DEG: CAMPUS_ROTATION_DEG,
+    CAMPUS_ROTATED_CENTER: CAMPUS_ROTATED_CENTER,
+    CAMPUS_ROTATED_SPAN: CAMPUS_ROTATED_SPAN,
     REAL_CAMPUS_LOCATIONS: REAL_CAMPUS_LOCATIONS,
     REAL_CAMPUS_LANDMARKS: REAL_CAMPUS_LANDMARKS,
     wgs84ToGcj02: wgs84ToGcj02,
     isInsideCampus: isInsideCampus,
     haversineMeters: haversineMeters,
     estimateRealRoute: estimateRealRoute,
+    computeRotatedFitZoom: computeRotatedFitZoom,
     createOnlineMapController: createOnlineMapController
   };
 
