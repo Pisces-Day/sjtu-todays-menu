@@ -126,6 +126,45 @@
     return Math.min(zW, zH);
   }
 
+  function computeRouteBounds(startCoord, destCoord, routeCoords) {
+    var minLon = Infinity;
+    var maxLon = -Infinity;
+    var minLat = Infinity;
+    var maxLat = -Infinity;
+    var count = 0;
+
+    function addPoint(lon, lat) {
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;
+      if (lon < minLon) minLon = lon;
+      if (lon > maxLon) maxLon = lon;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      count += 1;
+    }
+
+    if (startCoord) addPoint(Number(startCoord.lon), Number(startCoord.lat));
+    if (destCoord) addPoint(Number(destCoord.lon), Number(destCoord.lat));
+    if (Array.isArray(routeCoords)) {
+      for (var i = 0; i < routeCoords.length; i++) {
+        var pt = routeCoords[i];
+        if (Array.isArray(pt) && pt.length >= 2) {
+          addPoint(Number(pt[0]), Number(pt[1]));
+        }
+      }
+    }
+
+    if (count === 0) return null;
+    if (maxLon - minLon < 0.0005) {
+      minLon -= 0.00025;
+      maxLon += 0.00025;
+    }
+    if (maxLat - minLat < 0.0005) {
+      minLat -= 0.00025;
+      maxLat += 0.00025;
+    }
+    return [[minLon, minLat], [maxLon, maxLat]];
+  }
+
   function estimateRealRoute(startCoord, canteenShort) {
     var start = startCoord || LANDMARK_BY_KEY.baotu;
     var dest = REAL_CAMPUS_LOCATIONS[canteenShort];
@@ -274,6 +313,9 @@
     var lastState = null;
     var activeRouteKey = '';
     var activeRouteCoords = null;
+    var lastFocusSig = '';
+    var lastStartSig = '';
+    var focusInitialized = false;
 
     function projectLonLat(lat, lon) {
       if (mode === 'amap3d') {
@@ -398,6 +440,9 @@
           map.getSource('sjtu-route').setData(buildRouteGeoJSON(startCoord, selectedCanteen, info.coordinates));
         }
         onRouteResolved(info);
+        if (info.source === 'osrm' && map && styleReady) {
+          focusRoute(true);
+        }
       });
     }
 
@@ -685,7 +730,11 @@
         setTimeout(function () {
           if (map) {
             map.resize();
-            fitCampus(false);
+            if (lastState && lastState.selectedCanteen && REAL_CAMPUS_LOCATIONS[lastState.selectedCanteen]) {
+              focusRoute(false);
+            } else {
+              fitCampus(false);
+            }
           }
         }, 80);
       });
@@ -742,6 +791,20 @@
           map.getSource('sjtu-route').setData(buildRouteGeoJSON(state.startCoord, state.selectedCanteen, activeRouteCoords));
         }
         renderMarkers(state);
+
+        var sc = state.startCoord;
+        var startSig = sc ? ((sc.key || '') + ':' + sc.lat.toFixed(4) + ',' + sc.lon.toFixed(4)) : '';
+        var routeSig = startSig + '->' + (state.selectedCanteen || '');
+        if (state.autoFocus === true || (focusInitialized && routeSig !== lastFocusSig)) {
+          if (state.selectedCanteen && REAL_CAMPUS_LOCATIONS[state.selectedCanteen]) {
+            focusRoute(true);
+          } else if (startSig !== lastStartSig || state.autoFocus === true) {
+            focusStart(true);
+          }
+        }
+        focusInitialized = true;
+        lastFocusSig = routeSig;
+        lastStartSig = startSig;
       }
     }
 
@@ -811,14 +874,65 @@
       });
     }
 
-    function focusStart() {
+    function focusStart(animate) {
       if (!map || mode === 'svg' || !lastState || !lastState.startCoord) return;
+      if (glEl && glEl.clientWidth > 0 && glEl.clientHeight > 0) map.resize();
+      var doAnim = animate !== false;
       map.easeTo({
         center: projectLonLat(lastState.startCoord.lat, lastState.startCoord.lon),
-        zoom: 16.8,
+        zoom: 16.6,
+        bearing: map.getBearing(),
         pitch: is3D ? 50 : 0,
-        duration: 550
+        duration: doAnim ? 550 : 0
       });
+    }
+
+    function focusRoute(animate) {
+      if (!map || mode === 'svg' || !lastState) return;
+      var sel = lastState.selectedCanteen;
+      if (!sel || !REAL_CAMPUS_LOCATIONS[sel]) {
+        focusStart(animate);
+        return;
+      }
+      if (glEl && glEl.clientWidth > 0 && glEl.clientHeight > 0) map.resize();
+
+      var startCoord = lastState.startCoord || LANDMARK_BY_KEY.baotu;
+      var dest = REAL_CAMPUS_LOCATIONS[sel];
+      var projectedRoute = null;
+      if (Array.isArray(activeRouteCoords) && activeRouteCoords.length >= 2) {
+        projectedRoute = activeRouteCoords.map(function (lonLat) {
+          return projectLonLat(lonLat[1], lonLat[0]);
+        });
+      }
+      var pStart = projectLonLat(startCoord.lat, startCoord.lon);
+      var pDest = projectLonLat(dest.lat, dest.lon);
+      var bounds = computeRouteBounds(
+        { lon: pStart[0], lat: pStart[1] },
+        { lon: pDest[0], lat: pDest[1] },
+        projectedRoute
+      );
+      if (!bounds) return;
+
+      var vw = (viewportEl && viewportEl.clientWidth) || 900;
+      var padding = vw < 560
+        ? { top: 88, bottom: 72, left: 40, right: 40 }
+        : { top: 108, bottom: 78, left: 68, right: 68 };
+      var doAnim = animate !== false;
+      map.fitBounds(bounds, {
+        padding: padding,
+        maxZoom: 17.1,
+        bearing: map.getBearing(),
+        pitch: is3D ? 50 : 0,
+        duration: doAnim ? 650 : 0
+      });
+    }
+
+    function focusActive(animate) {
+      if (lastState && lastState.selectedCanteen && REAL_CAMPUS_LOCATIONS[lastState.selectedCanteen]) {
+        focusRoute(animate);
+      } else {
+        focusStart(animate);
+      }
     }
 
     function resize() {
@@ -838,6 +952,8 @@
       resetCamera: resetCamera,
       focusSelected: focusSelected,
       focusStart: focusStart,
+      focusRoute: focusRoute,
+      focusActive: focusActive,
       resize: resize,
       fitCampus: fitCampus,
       getMode: function () { return mode; },
@@ -861,6 +977,7 @@
     formatRouteSteps: formatRouteSteps,
     fetchRealWalkingRoute: fetchRealWalkingRoute,
     computeRotatedFitZoom: computeRotatedFitZoom,
+    computeRouteBounds: computeRouteBounds,
     createOnlineMapController: createOnlineMapController
   };
 

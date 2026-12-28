@@ -200,9 +200,10 @@
         state.areaOrCanteen = canteen;
         renderFilters();
         updateResults(false);
+        renderCampusMap(true);
       } else {
         renderMapSidebar();
-        renderCampusMap();
+        renderCampusMap(true);
       }
       var loc = NS.REAL_CAMPUS_LOCATIONS[canteen];
       showToast('已定位 3D 大楼：' + (loc ? loc.name : canteen));
@@ -302,7 +303,10 @@
       renderMapSidebar();
       renderCampusMap();
       mapController.resize();
-      setTimeout(function () { mapController.resetCamera(); }, 120);
+      setTimeout(function () {
+        if (state.mapSelectedCanteen) mapController.focusRoute(true);
+        else mapController.resetCamera();
+      }, 140);
     } else if (tab === 'find') {
       els.inlineMapSlot.appendChild(els.mapModule);
       els.openFullMapBtn.classList.remove('hidden');
@@ -644,7 +648,7 @@
       state.sidebarCanteen = it.value;
       if (it.value) state.mapSelectedCanteen = it.value;
       renderMapSidebar();
-      renderCampusMap();
+      renderCampusMap(Boolean(it.value));
     });
 
     var list = state.sidebarCanteen ? WINDOWS.filter(function (w) { return w.canteenShort === state.sidebarCanteen; }) : WINDOWS;
@@ -668,7 +672,7 @@
     }
   }
 
-  function renderCampusMap() {
+  function renderCampusMap(autoFocus) {
     els.mapBody.classList.toggle('hidden', state.mapCollapsed);
     els.mapToggleBtn.textContent = state.mapCollapsed ? '展开' : '收起';
 
@@ -699,7 +703,8 @@
       selectedCanteen: activeCanteen,
       selectedWindow: pickedWindow && pickedWindow.canteenShort === activeCanteen ? pickedWindow : null,
       startCoord: startCoord,
-      highlightedCanteens: highlighted
+      highlightedCanteens: highlighted,
+      autoFocus: Boolean(autoFocus)
     });
     updateModeTabs(mapController.getMode());
 
@@ -743,9 +748,10 @@
       '</div>';
   }
 
-  function requestGpsStart() {
+  function requestGpsStart(forceFocus) {
     if (!navigator.geolocation) {
       showToast('当前浏览器不支持定位，已保持默认出发地');
+      if (forceFocus) mapController.focusActive(true);
       return;
     }
     showToast('正在获取你在闵行校区的实时位置…');
@@ -753,17 +759,19 @@
       function (pos) {
         if (!NS.isInsideCampus(pos.coords.latitude, pos.coords.longitude)) {
           showToast('你当前不在交大闵行校区范围内，已保留「包图」出发');
+          if (forceFocus) mapController.focusActive(true);
           return;
         }
         state.gpsCoord = { key: 'gps', name: '我的当前位置', short: '我在这里', lat: pos.coords.latitude, lon: pos.coords.longitude };
         state.mapStartKey = 'gps';
         renderMapStartFilters();
-        renderCampusMap();
+        renderCampusMap(true);
         if (state.lastResponse) renderCards(state.lastResponse);
         showToast('已切换为你的校内实时位置！');
       },
       function () {
         showToast('未获取到定位权限，已保持默认出发地');
+        if (forceFocus) mapController.focusActive(true);
       },
       { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 }
     );
@@ -780,7 +788,7 @@
     }
     if (state.lastResponse) renderCards(state.lastResponse);
     if (state.activeTab === 'map') renderMapSidebar();
-    renderCampusMap();
+    renderCampusMap(true);
     mapController.resize();
     if (!stayInCurrentTab && state.activeTab === 'find' && els.inlineMapSlot.scrollIntoView) {
       els.inlineMapSlot.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -878,7 +886,6 @@
       closeModal();
       switchTab('map');
       selectWindow(id, true);
-      setTimeout(function () { mapController.focusSelected(); }, 250);
     });
   }
 
@@ -1136,15 +1143,13 @@
     els.dockRotLBtn.addEventListener('click', function () { mapController.rotateBy(-20); });
     els.dockRotRBtn.addEventListener('click', function () { mapController.rotateBy(20); });
     els.dockGpsBtn.addEventListener('click', function () {
-      requestGpsStart();
-      if (state.gpsCoord) mapController.focusStart();
+      requestGpsStart(true);
     });
     els.dockFocusBtn.addEventListener('click', function () {
       if (!state.mapSelectedCanteen) {
-        showToast('请先在地图或卡片上选中一个食堂哦');
-        return;
+        showToast('已聚焦当前位置，选中食堂后将自动框选完整路线');
       }
-      mapController.focusSelected();
+      mapController.focusActive(true);
     });
     els.dockResetBtn.addEventListener('click', function () { mapController.resetCamera(); });
 

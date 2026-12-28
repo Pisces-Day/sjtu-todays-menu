@@ -730,6 +730,7 @@ a {
 /* MapLibre Markers */
 .gl-loc-beacon {
   position: relative;
+  z-index: 6;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -797,6 +798,7 @@ a {
 
 .gl-pin {
   position: relative;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -819,6 +821,10 @@ a {
   background: #FFF3D6;
   border-color: #D9922B;
   color: #8A5306;
+}
+
+.gl-pin.is-selected {
+  z-index: 9;
 }
 
 .gl-pin.is-selected .gl-pin-label {

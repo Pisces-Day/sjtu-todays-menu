@@ -30,7 +30,8 @@ const {
   isInsideCampus,
   estimateRealRoute,
   formatRouteSteps,
-  computeRotatedFitZoom
+  computeRotatedFitZoom,
+  computeRouteBounds
 } = require('./online-map.js');
 
 let passed = 0;
@@ -281,6 +282,30 @@ test('formatRouteSteps builds concise road-by-road guidance', () => {
   ]);
   assert.strictEqual(s, '沿 光宪路 → 南洋南路 → 大转盘 → 文俊路 抵达');
   assert.strictEqual(formatRouteSteps([]), '沿校内步行道直达');
+});
+
+test('computeRouteBounds encompasses start, dest, and intermediate route points', () => {
+  const baotu = REAL_CAMPUS_LANDMARKS.find(l => l.key === 'baotu');
+  const yican = REAL_CAMPUS_LOCATIONS['一餐'];
+  const curve = [
+    [121.4255, 31.0249],
+    [121.4278, 31.0238]
+  ];
+  const bbox = computeRouteBounds(baotu, yican, curve);
+  assert(bbox && bbox.length === 2);
+  const [[minLon, minLat], [maxLon, maxLat]] = bbox;
+  assert(minLon <= 121.4255 && maxLon >= 121.4278);
+  assert(minLat <= 31.0238 && maxLat >= 31.0249);
+  assert(minLon <= baotu.lon && maxLon >= yican.lon);
+});
+
+test('computeRouteBounds pads identical or very close points to a valid non-zero box', () => {
+  const baotu = REAL_CAMPUS_LANDMARKS.find(l => l.key === 'baotu');
+  const bbox = computeRouteBounds(baotu, baotu);
+  assert(bbox && bbox.length === 2);
+  const [[minLon, minLat], [maxLon, maxLat]] = bbox;
+  assert(maxLon > minLon && (maxLon - minLon) >= 0.0005 - 1e-9);
+  assert(maxLat > minLat && (maxLat - minLat) >= 0.0005 - 1e-9);
 });
 
 console.log(`\nALL ${passed} TESTS PASSED`);
