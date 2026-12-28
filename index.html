@@ -9,7 +9,7 @@
   <meta property="og:description" content="输入口味需求，五维算法匹配交大闵行校区食堂窗口，支持 3D 校园地图定位、水源与小红书搜帖、想吃清单与对比。">
   <link rel="icon" type="image/png" href="./assets/dafeiyu-avatar.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="./styles.css?v=20261228a">
+  <link rel="stylesheet" href="./styles.css?v=20261228b">
 </head>
 <body>
   <header class="site-header">
@@ -123,8 +123,8 @@
             </div>
             <div class="map-controls">
               <div class="map-mode-tabs" role="tablist" aria-label="地图模式">
-                <button class="chip map-mode-btn active" data-mode="amap3d" type="button">高德 3D</button>
-                <button class="chip map-mode-btn" data-mode="openfreemap" type="button">OpenFreeMap 3D</button>
+                <button class="chip map-mode-btn active" data-mode="openfreemap" type="button">OpenFreeMap 3D</button>
+                <button class="chip map-mode-btn" data-mode="amap3d" type="button">高德 3D</button>
                 <button class="chip map-mode-btn" data-mode="svg" type="button">手绘校园图</button>
               </div>
               <button id="openFullMapBtn" class="btn btn-ghost" type="button">↗ 大屏 3D</button>
@@ -146,10 +146,11 @@
                   <button id="dock3DBtn" class="dock-btn active" type="button">3D 立体</button>
                   <button id="dockRotLBtn" class="dock-btn" type="button" title="向左旋转">⟲</button>
                   <button id="dockRotRBtn" class="dock-btn" type="button" title="向右旋转">⟳</button>
+                  <button id="dockGpsBtn" class="dock-btn" type="button" title="定位到我当前位置">📍 定位</button>
                   <button id="dockFocusBtn" class="dock-btn" type="button" title="拉近看选中大楼">🔍 聚焦大楼</button>
                   <button id="dockResetBtn" class="dock-btn" type="button" title="回到全校园视角">复位全景</button>
                 </div>
-                <div id="mapAttrib" class="map-attrib-pill">高德地图 · 交大闵行校区 3D</div>
+                <div id="mapAttrib" class="map-attrib-pill">OpenFreeMap 3D · 交大闵行校区</div>
               </div>
               <div id="svgMapEl" class="svg-map-el hidden"></div>
             </div>
@@ -254,11 +255,11 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="./data.js?v=20261228a"></script>
-  <script src="./recommender.js?v=20261228a"></script>
-  <script src="./sjtu-buildings.js?v=20261228a"></script>
-  <script src="./campus-map.js?v=20261228a"></script>
-  <script src="./online-map.js?v=20261228a"></script>
-  <script src="./app.js?v=20261228a"></script>
+  <script src="./data.js?v=20261228b"></script>
+  <script src="./recommender.js?v=20261228b"></script>
+  <script src="./sjtu-buildings.js?v=20261228b"></script>
+  <script src="./campus-map.js?v=20261228b"></script>
+  <script src="./online-map.js?v=20261228b"></script>
+  <script src="./app.js?v=20261228b"></script>
 </body>
 </html>

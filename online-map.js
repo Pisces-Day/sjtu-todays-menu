@@ -173,6 +173,87 @@
     }
   }
 
+  var routeCache = {};
+
+  function formatRouteSteps(steps) {
+    if (!Array.isArray(steps) || steps.length === 0) return '沿校内步行道直达';
+    var names = [];
+    for (var i = 0; i < steps.length; i++) {
+      var st = steps[i];
+      if (!st) continue;
+      var label = '';
+      if (st.name && String(st.name).trim()) {
+        label = String(st.name).trim();
+      } else if (st.maneuver && st.maneuver.type === 'roundabout') {
+        label = '大转盘';
+      }
+      if (label && names[names.length - 1] !== label) {
+        names.push(label);
+      }
+    }
+    if (names.length === 0) return '沿校内步行道直达';
+    return '沿 ' + names.slice(0, 5).join(' → ') + ' 抵达';
+  }
+
+  function fetchRealWalkingRoute(startCoord, canteenShort) {
+    var start = startCoord || LANDMARK_BY_KEY.baotu;
+    var dest = REAL_CAMPUS_LOCATIONS[canteenShort];
+    if (!dest) return Promise.resolve(null);
+
+    var key = start.lat.toFixed(4) + ',' + start.lon.toFixed(4) + '->' + canteenShort;
+    if (routeCache[key]) return Promise.resolve(routeCache[key]);
+
+    var fallback = estimateRealRoute(start, canteenShort);
+    fallback.coordinates = [[start.lon, start.lat], [dest.lon, dest.lat]];
+    fallback.roadSummary = fallback.tip;
+    fallback.source = 'fallback';
+
+    if (typeof root.fetch !== 'function') return Promise.resolve(fallback);
+
+    var url =
+      'https://router.project-osrm.org/route/v1/foot/' +
+      start.lon.toFixed(6) + ',' + start.lat.toFixed(6) + ';' +
+      dest.lon.toFixed(6) + ',' + dest.lat.toFixed(6) +
+      '?overview=full&geometries=geojson&steps=true';
+
+    var controller = typeof root.AbortController === 'function' ? new root.AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, 4500) : null;
+
+    return root.fetch(url, controller ? { signal: controller.signal } : undefined)
+      .then(function (res) {
+        if (timer) clearTimeout(timer);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        var rt = data && data.routes && data.routes[0];
+        if (!rt || !rt.geometry || !Array.isArray(rt.geometry.coordinates) || rt.geometry.coordinates.length < 2) {
+          throw new Error('Empty route');
+        }
+        var meters = Math.max(30, Math.round(rt.distance / 10) * 10);
+        var walkMins = Math.max(1, Math.round(meters / 75));
+        var bikeMins = Math.max(1, Math.round(meters / 230));
+        var steps = rt.legs && rt.legs[0] && rt.legs[0].steps ? rt.legs[0].steps : [];
+        var result = {
+          start: start,
+          dest: dest,
+          meters: meters,
+          walkMins: walkMins,
+          bikeMins: bikeMins,
+          coordinates: rt.geometry.coordinates,
+          roadSummary: formatRouteSteps(steps),
+          tip: walkMins <= 6 ? ('步行约 ' + walkMins + ' 分钟直达') : ('步行约 ' + walkMins + ' 分钟 / 骑车约 ' + bikeMins + ' 分钟'),
+          source: 'osrm'
+        };
+        routeCache[key] = result;
+        return result;
+      })
+      .catch(function () {
+        if (timer) clearTimeout(timer);
+        return fallback;
+      });
+  }
+
   function createOnlineMapController(opts) {
     var viewportEl = opts.viewportEl;
     var glEl = opts.glEl;
@@ -180,15 +261,19 @@
     var attribEl = opts.attribEl || null;
     var onSelectCanteen = opts.onSelectCanteen || function () {};
     var onModeChange = opts.onModeChange || function () {};
+    var onRouteResolved = opts.onRouteResolved || function () {};
 
     var canUseGL = typeof root.maplibregl !== 'undefined' && Boolean(glEl) && detectWebGL();
-    var mode = canUseGL ? 'amap3d' : 'svg';
+    // 默认使用建模更干净的 OpenFreeMap 原生 3D 矢量校园地图
+    var mode = canUseGL ? 'openfreemap' : 'svg';
     var theme = opts.theme === 'dark' ? 'dark' : 'light';
     var is3D = true;
     var map = null;
     var styleReady = false;
     var markers = [];
     var lastState = null;
+    var activeRouteKey = '';
+    var activeRouteCoords = null;
 
     function projectLonLat(lat, lon) {
       if (mode === 'amap3d') {
@@ -228,7 +313,12 @@
         hlMap[highlightedList[h]] = true;
       }
 
-      var features = raw.features.map(function (f) {
+      var features = raw.features
+        // OpenFreeMap 模式保留原生精致 3D 建筑，仅叠加 9 大食堂高亮模型避免重影
+        .filter(function (f) {
+          return mode === 'openfreemap' ? f.properties.kind === 'canteen' : true;
+        })
+        .map(function (f) {
         var cs = f.properties.canteenShort || '';
         var isSel = Boolean(cs && selectedCanteen === cs);
         var isHl = Boolean(cs && hlMap[cs]);
@@ -260,24 +350,55 @@
       return { type: 'FeatureCollection', features: features };
     }
 
-    function buildRouteGeoJSON(startCoord, selectedCanteen) {
+    function buildRouteGeoJSON(startCoord, selectedCanteen, customCoords) {
       if (!selectedCanteen || !REAL_CAMPUS_LOCATIONS[selectedCanteen] || !startCoord) {
         return { type: 'FeatureCollection', features: [] };
       }
       var dest = REAL_CAMPUS_LOCATIONS[selectedCanteen];
+      var coords;
+      if (Array.isArray(customCoords) && customCoords.length >= 2) {
+        coords = customCoords.map(function (lonLat) {
+          return projectLonLat(lonLat[1], lonLat[0]);
+        });
+      } else {
+        coords = [
+          projectLonLat(startCoord.lat, startCoord.lon),
+          projectLonLat(dest.lat, dest.lon)
+        ];
+      }
       return {
         type: 'FeatureCollection',
         features: [{
           type: 'Feature',
           geometry: {
             type: 'LineString',
-            coordinates: [
-              projectLonLat(startCoord.lat, startCoord.lon),
-              projectLonLat(dest.lat, dest.lon)
-            ]
+            coordinates: coords
           }
         }]
       };
+    }
+
+    function requestRouteUpdate(state) {
+      var selectedCanteen = state && state.selectedCanteen;
+      var startCoord = state && state.startCoord;
+      if (!selectedCanteen || !startCoord || !REAL_CAMPUS_LOCATIONS[selectedCanteen]) {
+        activeRouteKey = '';
+        activeRouteCoords = null;
+        return;
+      }
+      var key = startCoord.lat.toFixed(4) + ',' + startCoord.lon.toFixed(4) + '->' + selectedCanteen;
+      if (key === activeRouteKey && activeRouteCoords) return;
+      activeRouteKey = key;
+      activeRouteCoords = null;
+
+      fetchRealWalkingRoute(startCoord, selectedCanteen).then(function (info) {
+        if (!info || activeRouteKey !== key) return;
+        activeRouteCoords = info.coordinates;
+        if (map && styleReady && map.getSource('sjtu-route')) {
+          map.getSource('sjtu-route').setData(buildRouteGeoJSON(startCoord, selectedCanteen, info.coordinates));
+        }
+        onRouteResolved(info);
+      });
     }
 
     function getMaxBounds() {
@@ -329,7 +450,7 @@
       var masks = buildMaskGeoJSON();
       var state = lastState || {};
       var buildings = buildBuildingsGeoJSON(state.selectedCanteen, state.highlightedCanteens);
-      var route = buildRouteGeoJSON(state.startCoord, state.selectedCanteen);
+      var route = buildRouteGeoJSON(state.startCoord, state.selectedCanteen, activeRouteCoords);
 
       if (!map.getSource('sjtu-mask')) {
         map.addSource('sjtu-mask', { type: 'geojson', data: masks.mask });
@@ -395,15 +516,26 @@
       if (!map.getSource('sjtu-route')) {
         map.addSource('sjtu-route', { type: 'geojson', data: route });
         map.addLayer({
+          id: 'sjtu-route-casing',
+          type: 'line',
+          source: 'sjtu-route',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#FFFFFF',
+            'line-width': 9,
+            'line-opacity': 0.92
+          }
+        });
+        map.addLayer({
           id: 'sjtu-route-line',
           type: 'line',
           source: 'sjtu-route',
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
             'line-color': '#E84921',
-            'line-width': 4.5,
-            'line-dasharray': [2, 1.8],
-            'line-opacity': 0.95
+            'line-width': 5,
+            'line-dasharray': [2.2, 1.4],
+            'line-opacity': 0.98
           }
         });
       } else {
@@ -412,7 +544,7 @@
 
       if (attribEl) {
         attribEl.textContent = mode === 'openfreemap'
-          ? 'OpenFreeMap · © OpenStreetMap · 交大闵行校区'
+          ? 'OpenFreeMap 3D · 交大闵行校区'
           : '高德地图 · 交大闵行校区 3D';
       }
 
@@ -439,6 +571,7 @@
 
       styleReady = true;
       renderMarkers(state);
+      requestRouteUpdate(state);
     }
 
     function clearMarkers() {
@@ -459,10 +592,13 @@
       var hlList = state.highlightedCanteens || [];
       for (var i = 0; i < hlList.length; i++) hlMap[hlList[i]] = true;
 
-      // 起点标记
+      // 起点 / 实时定位脉冲蓝点标记
+      var isGps = startCoord.key === 'gps';
       var sEl = root.document.createElement('div');
-      sEl.className = 'gl-start-pin';
-      sEl.innerHTML = '<span>起点 · ' + escapeHtml(startCoord.short || '当前') + '</span>';
+      sEl.className = 'gl-loc-beacon';
+      sEl.innerHTML =
+        '<span class="gl-loc-label">' + (isGps ? '📍 我的实时位置' : ('📍 当前位置 · ' + escapeHtml(startCoord.short || '包图'))) + '</span>' +
+        '<div class="gl-loc-dot-wrap"><span class="gl-loc-ring"></span><span class="gl-loc-dot"></span></div>';
       markers.push(
         new root.maplibregl.Marker({ element: sEl, anchor: 'bottom' })
           .setLngLat(projectLonLat(startCoord.lat, startCoord.lon))
@@ -601,8 +737,9 @@
         if (map.getSource('sjtu-buildings')) {
           map.getSource('sjtu-buildings').setData(buildBuildingsGeoJSON(state.selectedCanteen, state.highlightedCanteens));
         }
+        requestRouteUpdate(state);
         if (map.getSource('sjtu-route')) {
-          map.getSource('sjtu-route').setData(buildRouteGeoJSON(state.startCoord, state.selectedCanteen));
+          map.getSource('sjtu-route').setData(buildRouteGeoJSON(state.startCoord, state.selectedCanteen, activeRouteCoords));
         }
         renderMarkers(state);
       }
@@ -674,6 +811,16 @@
       });
     }
 
+    function focusStart() {
+      if (!map || mode === 'svg' || !lastState || !lastState.startCoord) return;
+      map.easeTo({
+        center: projectLonLat(lastState.startCoord.lat, lastState.startCoord.lon),
+        zoom: 16.8,
+        pitch: is3D ? 50 : 0,
+        duration: 550
+      });
+    }
+
     function resize() {
       if (map && mode !== 'svg') {
         setTimeout(function () {
@@ -690,6 +837,7 @@
       rotateBy: rotateBy,
       resetCamera: resetCamera,
       focusSelected: focusSelected,
+      focusStart: focusStart,
       resize: resize,
       fitCampus: fitCampus,
       getMode: function () { return mode; },
@@ -710,6 +858,8 @@
     isInsideCampus: isInsideCampus,
     haversineMeters: haversineMeters,
     estimateRealRoute: estimateRealRoute,
+    formatRouteSteps: formatRouteSteps,
+    fetchRealWalkingRoute: fetchRealWalkingRoute,
     computeRotatedFitZoom: computeRotatedFitZoom,
     createOnlineMapController: createOnlineMapController
   };

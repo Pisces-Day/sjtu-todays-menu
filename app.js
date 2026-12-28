@@ -97,6 +97,7 @@
     dock3DBtn: document.getElementById('dock3DBtn'),
     dockRotLBtn: document.getElementById('dockRotLBtn'),
     dockRotRBtn: document.getElementById('dockRotRBtn'),
+    dockGpsBtn: document.getElementById('dockGpsBtn'),
     dockFocusBtn: document.getElementById('dockFocusBtn'),
     dockResetBtn: document.getElementById('dockResetBtn'),
     mapRouteInfo: document.getElementById('mapRouteInfo'),
@@ -183,6 +184,8 @@
     }
   }
 
+  var latestRouteInfo = null;
+
   var mapController = NS.createOnlineMapController({
     viewportEl: els.glViewport,
     glEl: els.glMapEl,
@@ -203,6 +206,10 @@
       }
       var loc = NS.REAL_CAMPUS_LOCATIONS[canteen];
       showToast('已定位 3D 大楼：' + (loc ? loc.name : canteen));
+    },
+    onRouteResolved: function (info) {
+      latestRouteInfo = info;
+      renderRouteCard(info);
     },
     onModeChange: function (m) {
       updateModeTabs(m);
@@ -697,25 +704,43 @@
     updateModeTabs(mapController.getMode());
 
     if (activeCanteen && NS.REAL_CAMPUS_LOCATIONS[activeCanteen]) {
-      var route = NS.estimateRealRoute(startCoord, activeCanteen);
-      var dest = route.dest;
-      var targetLabel = pickedWindow && pickedWindow.canteenShort === activeCanteen
-        ? dest.name + ' · ' + pickedWindow.floor + ' ' + pickedWindow.windowName
-        : dest.name + '（' + dest.zone + '）';
-      els.mapRouteInfo.classList.remove('hidden');
-      els.mapRouteInfo.innerHTML =
-        '<div class="map-route-main">' +
-          '<p class="map-route-title">📍 ' + escapeHtml(targetLabel) + '</p>' +
-          '<p class="map-route-tip">' + escapeHtml(route.tip) + '</p>' +
-        '</div>' +
-        '<div class="map-route-metrics">' +
-          '<span class="metric-pill">约 ' + route.meters + ' m</span>' +
-          '<span class="metric-pill sage">步行约 ' + route.walkMins + ' 分钟</span>' +
-          '<span class="metric-pill sage">骑车约 ' + route.bikeMins + ' 分钟</span>' +
-        '</div>';
+      var fallbackRoute = NS.estimateRealRoute(startCoord, activeCanteen);
+      renderRouteCard(
+        latestRouteInfo && latestRouteInfo.dest && latestRouteInfo.dest.short === activeCanteen
+          ? latestRouteInfo
+          : fallbackRoute
+      );
     } else {
+      latestRouteInfo = null;
       els.mapRouteInfo.classList.add('hidden');
     }
+  }
+
+  function renderRouteCard(route) {
+    if (!route || !route.dest) {
+      els.mapRouteInfo.classList.add('hidden');
+      return;
+    }
+    var pickedWindow = state.pickedId ? WINDOWS.find(function (w) { return w.id === state.pickedId; }) : null;
+    var dest = route.dest;
+    var targetLabel = pickedWindow && pickedWindow.canteenShort === dest.short
+      ? dest.name + ' · ' + pickedWindow.floor + ' ' + pickedWindow.windowName
+      : dest.name + '（' + dest.zone + '）';
+    var stepsText = route.roadSummary ? ('🧭 ' + route.roadSummary) : route.tip;
+    var sourceTag = route.source === 'osrm' ? '真实校道步行路线' : '校内估算路线';
+
+    els.mapRouteInfo.classList.remove('hidden');
+    els.mapRouteInfo.innerHTML =
+      '<div class="map-route-main">' +
+        '<p class="map-route-title">📍 ' + escapeHtml(targetLabel) + '</p>' +
+        '<p class="map-route-tip">' + escapeHtml(sourceTag + ' · ' + route.tip) + '</p>' +
+        '<span class="route-steps-pill">' + escapeHtml(stepsText) + '</span>' +
+      '</div>' +
+      '<div class="map-route-metrics">' +
+        '<span class="metric-pill">约 ' + route.meters + ' m</span>' +
+        '<span class="metric-pill sage">步行约 ' + route.walkMins + ' 分钟</span>' +
+        '<span class="metric-pill sage">骑车约 ' + route.bikeMins + ' 分钟</span>' +
+      '</div>';
   }
 
   function requestGpsStart() {
@@ -1110,6 +1135,10 @@
     });
     els.dockRotLBtn.addEventListener('click', function () { mapController.rotateBy(-20); });
     els.dockRotRBtn.addEventListener('click', function () { mapController.rotateBy(20); });
+    els.dockGpsBtn.addEventListener('click', function () {
+      requestGpsStart();
+      if (state.gpsCoord) mapController.focusStart();
+    });
     els.dockFocusBtn.addEventListener('click', function () {
       if (!state.mapSelectedCanteen) {
         showToast('请先在地图或卡片上选中一个食堂哦');

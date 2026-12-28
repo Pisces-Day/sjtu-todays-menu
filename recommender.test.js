@@ -29,6 +29,7 @@ const {
   wgs84ToGcj02,
   isInsideCampus,
   estimateRealRoute,
+  formatRouteSteps,
   computeRotatedFitZoom
 } = require('./online-map.js');
 
@@ -267,6 +268,19 @@ test('SJTU_3D_BUILDINGS GeoJSON includes 3D building footprints for all 9 cantee
   for (const c of ['一餐', '二餐', '三餐', '四餐', '五餐', '六餐', '七餐', '玉兰苑', '哈乐']) {
     assert(foundCanteens.has(c), `Missing 3D building footprint for ${c}`);
   }
+});
+
+test('formatRouteSteps builds concise road-by-road guidance', () => {
+  const s = formatRouteSteps([
+    { name: '光宪路' },
+    { name: '光宪路' },
+    { name: '', maneuver: { type: 'turn' } },
+    { name: '南洋南路' },
+    { name: '', maneuver: { type: 'roundabout' } },
+    { name: '文俊路' }
+  ]);
+  assert.strictEqual(s, '沿 光宪路 → 南洋南路 → 大转盘 → 文俊路 抵达');
+  assert.strictEqual(formatRouteSteps([]), '沿校内步行道直达');
 });
 
 console.log(`\nALL ${passed} TESTS PASSED`);
