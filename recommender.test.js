@@ -251,11 +251,17 @@ test('Community search link builders produce valid encoded URLs', () => {
   const links = buildCommunityLinks(fish);
   assert(links.shuiyuan.startsWith('https://shuiyuan.sjtu.edu.cn/search?q='));
   assert(links.xiaohongshu.startsWith('https://www.xiaohongshu.com/search_result?keyword='));
+  assert(links.xiaohongshuApp.startsWith('xhsdiscover://search/result?keyword='));
+  assert(links.xiaohongshuWebFallback.startsWith('https://www.baidu.com/s?wd='));
+  assert(typeof links.xhsQuery === 'string' && links.xhsQuery.length > 0);
   assert(links.dianping.startsWith('https://www.dianping.com/search/keyword/'));
   assert(links.amapNav.startsWith('https://uri.amap.com/search?keyword='));
   const gLinks = buildGlobalCommunityLinks('烤鱼');
   assert(gLinks.shuiyuan.includes(encodeURIComponent('烤鱼')));
   assert(gLinks.xiaohongshu.includes(encodeURIComponent('烤鱼')));
+  assert(gLinks.xiaohongshuApp.startsWith('xhsdiscover://search/result?keyword='));
+  assert(gLinks.xiaohongshuWebFallback.startsWith('https://www.baidu.com/s?wd='));
+  assert(typeof gLinks.xhsQuery === 'string' && gLinks.xhsQuery.includes('烤鱼'));
 });
 
 test('SJTU_3D_BUILDINGS GeoJSON includes 3D building footprints for all 9 canteens', () => {

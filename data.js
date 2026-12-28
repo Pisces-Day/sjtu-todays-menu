@@ -883,6 +883,9 @@
     return {
       shuiyuan: 'https://shuiyuan.sjtu.edu.cn/search?q=' + encodeURIComponent(syQuery),
       xiaohongshu: 'https://www.xiaohongshu.com/search_result?keyword=' + encodeURIComponent(xhsQuery) + '&source=web_search_result_notes',
+      xiaohongshuApp: 'xhsdiscover://search/result?keyword=' + encodeURIComponent(xhsQuery),
+      xiaohongshuWebFallback: 'https://www.baidu.com/s?wd=' + encodeURIComponent('小红书 ' + xhsQuery),
+      xhsQuery: xhsQuery,
       dianping: 'https://www.dianping.com/search/keyword/1/10_' + encodeURIComponent(dpQuery),
       amapNav: 'https://uri.amap.com/search?keyword=' + encodeURIComponent(amapQuery) + '&city=310000&view=map&callnative=0'
     };
@@ -894,7 +897,10 @@
     var xhsQuery = q ? ('上海交通大学 闵行 ' + q) : '上海交通大学 闵行 食堂 推荐';
     return {
       shuiyuan: 'https://shuiyuan.sjtu.edu.cn/search?q=' + encodeURIComponent(syQuery),
-      xiaohongshu: 'https://www.xiaohongshu.com/search_result?keyword=' + encodeURIComponent(xhsQuery) + '&source=web_search_result_notes'
+      xiaohongshu: 'https://www.xiaohongshu.com/search_result?keyword=' + encodeURIComponent(xhsQuery) + '&source=web_search_result_notes',
+      xiaohongshuApp: 'xhsdiscover://search/result?keyword=' + encodeURIComponent(xhsQuery),
+      xiaohongshuWebFallback: 'https://www.baidu.com/s?wd=' + encodeURIComponent('小红书 ' + xhsQuery),
+      xhsQuery: xhsQuery
     };
   }
 

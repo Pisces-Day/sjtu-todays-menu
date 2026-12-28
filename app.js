@@ -806,6 +806,49 @@
     els.modalBackdrop.classList.add('hidden');
   }
 
+  function isMobileBrowser() {
+    return /Android|iPhone|iPad|iPod|Mobile|MicroMessenger/i.test(navigator.userAgent || '');
+  }
+
+  function openMobileXhsModal(links, backToDetailId) {
+    if (!links || !links.xhsQuery) return;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(links.xhsQuery).catch(function () {});
+    }
+    var html =
+      '<div style="text-align:center;">' +
+        '<h2 style="margin:4px 0 8px;">📕 手机端打开小红书</h2>' +
+        '<p style="margin:0 0 10px;font-size:13px;color:var(--ink-muted);">小红书屏蔽了手机浏览器直接搜索，可一键唤起 App 或用网页版替代：</p>' +
+        '<div style="background:var(--surface-soft);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:13.5px;font-weight:700;margin-bottom:14px;word-break:break-all;">' +
+          escapeHtml(links.xhsQuery) +
+        '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:8px;">' +
+          '<a class="btn btn-primary" style="justify-content:center;" href="' + links.xiaohongshuApp + '">📱 打开小红书 App 直搜</a>' +
+          '<a class="btn btn-whale" style="justify-content:center;" href="' + links.xiaohongshuWebFallback + '" target="_blank" rel="noopener noreferrer">🌐 百度网页搜小红书帖 ↗</a>' +
+          '<button id="xhsCopyBtn" class="btn btn-ghost" style="justify-content:center;" type="button">📋 复制关键词</button>' +
+          (backToDetailId ? '<button id="xhsBackBtn" class="btn btn-ghost" style="justify-content:center;" type="button">← 返回窗口详情</button>' : '') +
+        '</div>' +
+      '</div>';
+    showModal(html, false);
+
+    document.getElementById('xhsCopyBtn').addEventListener('click', function () {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(links.xhsQuery).then(function () {
+          showToast('已复制搜索词，打开小红书粘贴即可');
+        }).catch(function () {
+          window.prompt('复制以下搜索词：', links.xhsQuery);
+        });
+      } else {
+        window.prompt('复制以下搜索词：', links.xhsQuery);
+      }
+    });
+    if (backToDetailId) {
+      document.getElementById('xhsBackBtn').addEventListener('click', function () {
+        openDetailModal(backToDetailId);
+      });
+    }
+  }
+
   function openDetailModal(id, extraBannerText) {
     var item = WINDOWS.find(function (w) { return w.id === id; });
     if (!item) return;
@@ -851,7 +894,7 @@
       '<div class="review-box xhs"><span class="review-badge xhs">小红书</span><span>' + escapeHtml(item.xhsTip) + '</span></div>' +
       '<div class="detail-comm-actions">' +
         '<a class="comm-chip shuiyuan" href="' + links.shuiyuan + '" target="_blank" rel="noopener noreferrer">🌊 水源社区搜原帖 ↗</a>' +
-        '<a class="comm-chip xhs" href="' + links.xiaohongshu + '" target="_blank" rel="noopener noreferrer">📕 小红书搜实拍 ↗</a>' +
+        '<a id="detailXhsLink" class="comm-chip xhs" href="' + links.xiaohongshu + '" target="_blank" rel="noopener noreferrer">📕 小红书搜实拍 ↗</a>' +
         '<a class="comm-chip dp" href="' + links.dianping + '" target="_blank" rel="noopener noreferrer">⭐ 查大众点评 ↗</a>' +
         '<a class="comm-chip shuiyuan" href="' + links.amapNav + '" target="_blank" rel="noopener noreferrer">🧭 高德找店 ↗</a>' +
       '</div>' +
@@ -882,6 +925,12 @@
     document.getElementById('dCmpBtn').addEventListener('click', function () {
       toggleCompare(id);
       openDetailModal(id, extraBannerText);
+    });
+    document.getElementById('detailXhsLink').addEventListener('click', function (ev) {
+      if (isMobileBrowser()) {
+        ev.preventDefault();
+        openMobileXhsModal(links, id);
+      }
     });
     document.getElementById('dMapBtn').addEventListener('click', function () {
       closeModal();
@@ -1043,6 +1092,15 @@
           if (state.mapSelectedCanteen) mapController.focusRoute(true);
           else mapController.fitCampus(true);
         }, 160);
+      });
+    }
+
+    if (els.globalXhsLink) {
+      els.globalXhsLink.addEventListener('click', function (ev) {
+        if (isMobileBrowser()) {
+          ev.preventDefault();
+          openMobileXhsModal(NS.buildGlobalCommunityLinks(state.text));
+        }
       });
     }
 
