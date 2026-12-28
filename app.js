@@ -61,6 +61,7 @@
     departurePill: document.getElementById('departurePill'),
     departureLabel: document.getElementById('departureLabel'),
     themeToggleBtn: document.getElementById('themeToggleBtn'),
+    phoneModeBtn: document.getElementById('phoneModeBtn'),
     shareBtn: document.getElementById('shareBtn'),
     blindBoxBtn: document.getElementById('blindBoxBtn'),
     tabFind: document.getElementById('tabFind'),
@@ -1030,6 +1031,20 @@
     els.themeToggleBtn.addEventListener('click', function () {
       applyTheme(userState.theme === 'dark' ? 'light' : 'dark');
     });
+
+    if (els.phoneModeBtn) {
+      els.phoneModeBtn.addEventListener('click', function () {
+        var active = document.body.classList.toggle('phone-mode');
+        els.phoneModeBtn.classList.toggle('active', active);
+        els.phoneModeBtn.textContent = active ? '🖥 电脑视图' : '📱 手机视图';
+        showToast(active ? '已切换为手机演示视图' : '已切换回电脑宽屏视图');
+        mapController.resize();
+        setTimeout(function () {
+          if (state.mapSelectedCanteen) mapController.focusRoute(true);
+          else mapController.fitCampus(true);
+        }, 160);
+      });
+    }
 
     els.shareBtn.addEventListener('click', copyShareLink);
     els.blindBoxBtn.addEventListener('click', function () { openBlindBoxModal(); });

@@ -206,6 +206,12 @@ a {
   border-color: var(--accent);
 }
 
+.util-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 .util-btn.icon-only {
   padding: 6px 9px;
 }
@@ -1619,11 +1625,126 @@ a {
   text-align: center;
 }
 
+/* ===== PC / Mobile Dual-View Simulator ===== */
+body.phone-mode {
+  background: #E9E1D2;
+}
+
+[data-theme="dark"] body.phone-mode {
+  background: #11100F;
+}
+
+body.phone-mode .site-header {
+  max-width: 416px;
+  margin: 14px auto 0;
+  border: 6px solid #4B382C;
+  border-bottom-width: 1px;
+  border-bottom-color: var(--border);
+  border-radius: 30px 30px 0 0;
+}
+
+[data-theme="dark"] body.phone-mode .site-header {
+  border-color: #3B3530;
+  border-bottom-color: var(--border);
+}
+
+body.phone-mode .site-header-inner {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+body.phone-mode .brand-title {
+  font-size: 15.5px;
+}
+
+body.phone-mode .header-utils {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+body.phone-mode .util-btn {
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
+body.phone-mode .nav-tabs {
+  order: 3;
+  width: 100%;
+  justify-content: space-between;
+}
+
+body.phone-mode .nav-tab {
+  flex: 1;
+  justify-content: center;
+  padding: 6px 6px;
+  font-size: 12px;
+}
+
+body.phone-mode .app-shell {
+  max-width: 416px;
+  margin: 0 auto 18px;
+  padding: 14px 12px 92px;
+  background: var(--bg);
+  border: 6px solid #4B382C;
+  border-top: none;
+  border-radius: 0 0 30px 30px;
+  box-shadow: 0 24px 60px rgba(45, 32, 22, 0.24);
+  min-height: calc(100vh - 110px);
+}
+
+[data-theme="dark"] body.phone-mode .app-shell {
+  border-color: #3B3530;
+}
+
+body.phone-mode .hero-art {
+  display: none;
+}
+
+body.phone-mode .map-header,
+body.phone-mode .map-split-layout {
+  grid-template-columns: 1fr;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+body.phone-mode .cards-grid,
+body.phone-mode .detail-kpi-grid {
+  grid-template-columns: 1fr;
+}
+
+body.phone-mode .gl-viewport,
+body.phone-mode .map-full-slot .gl-viewport {
+  height: 320px;
+  min-height: 320px;
+}
+
+body.phone-mode .compare-bar {
+  left: 50%;
+  right: auto;
+  bottom: 18px;
+  width: 404px;
+  max-width: calc(100vw - 16px);
+  transform: translateX(-50%);
+  border-radius: 18px;
+  border: 1.5px solid var(--border-strong);
+}
+
+body.phone-mode .modal-card {
+  max-width: 392px;
+}
+
 @media (max-width: 900px) {
   .map-split-layout {
     grid-template-columns: 1fr;
   }
   .hero-art {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  #phoneModeBtn {
     display: none;
   }
 }
