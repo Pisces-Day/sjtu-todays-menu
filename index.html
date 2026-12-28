@@ -1,166 +1,264 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>《SJTU今天的饭》 · 舌尖上的交大：算力归零自救指南</title>
-  <meta name="description" content="上海交通大学闵行校区美食推荐算法与真实校园图寻平台——覆盖 9 大就餐点 34 个口碑窗口，输入口味需求即刻匹配并显示全地图路线。">
+  <meta name="description" content="上海交通大学闵行校区美食推荐算法、3D 校园图寻与水源/小红书搜帖平台——覆盖 9 大就餐点 34 个口碑窗口。">
   <meta property="og:title" content="《SJTU今天的饭》 · 舌尖上的交大：算力归零自救指南">
-  <meta property="og:description" content="输入你的口味需求或地标，五维算法匹配交大闵行校区食堂窗口，并在真实校园地图上直出路线。">
+  <meta property="og:description" content="输入口味需求，五维算法匹配交大闵行校区食堂窗口，支持 3D 校园地图定位、水源与小红书搜帖、想吃清单与对比。">
   <link rel="icon" type="image/png" href="./assets/dafeiyu-avatar.png">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="./styles.css?v=20261225c">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="./styles.css?v=20261228a">
 </head>
 <body>
-  <div class="app-shell">
-    <header class="app-header">
-      <div class="brand-wrap">
+  <header class="site-header">
+    <div class="site-header-inner">
+      <button id="brandHomeBtn" class="brand-wrap" type="button" aria-label="返回找窗口">
         <div class="brand-badge" aria-hidden="true">🍱</div>
-        <div>
+        <div class="brand-text">
           <h1 class="brand-title">《SJTU今天的饭》</h1>
           <p class="brand-subtitle">《舌尖上的交大：算力归零自救指南》</p>
         </div>
-      </div>
-      <div class="header-actions">
-        <button id="scrollMapBtn" class="btn btn-ghost" type="button">🗺️ 校园图寻</button>
-        <button id="shareBtn" class="btn btn-ghost" type="button">🔗 分享链接</button>
-        <button id="phoneModeBtn" class="btn btn-ghost" type="button" title="切换成手机界面方便课堂或短剧演示">📱 手机演示视图</button>
-        <button id="blindBoxBtn" class="btn btn-whale" type="button"><img class="btn-mini-icon" src="./assets/dafeiyu-avatar.png" alt=""> 大肥鱼盲盒拍板</button>
-      </div>
-    </header>
+      </button>
 
-    <section class="panel" aria-label="口味需求与筛选条件">
-      <div class="search-row">
-        <div class="search-box">
-          <span class="search-icon" aria-hidden="true">🔍</span>
-          <input
-            id="queryInput"
-            class="search-input"
-            type="text"
-            placeholder="输入你想吃的或口味需求，比如：包图写完代码想吃麻辣烤鱼、早八10块以内、不吃辣减脂..."
-            autocomplete="off"
-          >
-          <button id="clearQueryBtn" class="clear-btn hidden" type="button" aria-label="清空输入">✕</button>
-        </div>
-        <button id="searchBtn" class="btn btn-primary" type="button">开始匹配</button>
+      <nav class="nav-tabs" aria-label="主导航">
+        <button class="nav-tab active" data-tab="find" type="button">🍽️ 找窗口</button>
+        <button class="nav-tab" data-tab="map" type="button">🏙️ 3D 地图</button>
+        <button class="nav-tab" data-tab="fav" type="button">❤️ 想吃清单 <span id="favBadge" class="nav-badge hidden">0</span></button>
+      </nav>
+
+      <div class="header-utils">
+        <button id="departurePill" class="util-btn" type="button" title="切换出发地">📍 <span id="departureLabel">包图出发</span></button>
+        <button id="themeToggleBtn" class="util-btn icon-only" type="button" title="切换亮色/暗色主题" aria-label="切换主题">🌙</button>
+        <button id="shareBtn" class="util-btn" type="button" title="复制分享链接">🔗 分享</button>
+        <button id="blindBoxBtn" class="util-btn whale-pill" type="button"><img class="btn-mini-icon" src="./assets/dafeiyu-avatar.png" alt=""> 拍板</button>
       </div>
+    </div>
+  </header>
 
-      <div id="presetsRow" class="presets-row"></div>
+  <div class="app-shell">
+    <!-- ========== Tab 1: 找窗口 ========== -->
+    <div id="tabFind" class="tab-panel">
+      <section class="hero-card">
+        <div class="hero-left">
+          <div class="hero-kicker">上海交大闵行校区 · 9 大就餐点 34 个口碑窗口</div>
+          <h2 class="hero-title">今天吃什么？</h2>
+          <p class="hero-desc">输入口味、预算或地标，五维算法给出匹配度；点击任意卡片直达 <strong>水源社区</strong> 与 <strong>小红书</strong> 搜真实帖子与实拍。</p>
 
-      <div class="filters-grid">
-        <div class="filter-group">
-          <span class="filter-label">餐段</span>
-          <div id="mealFilters" class="filter-group"></div>
-        </div>
-        <div class="filter-group">
-          <span class="filter-label">辣度</span>
-          <div id="spicyFilters" class="filter-group"></div>
-        </div>
-        <div class="filter-group">
-          <span class="filter-label">预算上限</span>
-          <div id="budgetFilters" class="filter-group"></div>
-        </div>
-        <div class="filter-group">
-          <span class="filter-label">食堂区域</span>
-          <div id="canteenFilters" class="filter-group"></div>
-        </div>
-        <div class="filter-group">
-          <span class="filter-label">口味偏好</span>
-          <div id="flavorFilters" class="filter-group"></div>
-        </div>
-        <div class="filters-footer">
-          <button id="resetFiltersBtn" class="btn btn-ghost" type="button">↺ 重置条件</button>
-        </div>
-      </div>
-    </section>
-
-    <section class="whale-banner" aria-live="polite">
-      <img class="whale-avatar" src="./assets/dafeiyu-avatar.png" alt="大肥鱼">
-      <div class="whale-content">
-        <p id="whaleStatusText" class="whale-title">大肥鱼待命中：输入你的口味需求或点上方标签，我立刻帮你算匹配度！</p>
-        <div id="intentTags" class="intent-tags"></div>
-      </div>
-    </section>
-
-    <section id="mapSection" class="panel map-panel" aria-label="交大闵行校区图寻地图">
-      <div class="map-header">
-        <div>
-          <h2 class="map-title">🗺️ 交大闵行校区 · 图寻定位</h2>
-          <p id="mapStatusText" class="map-status">点击地图上的任意食堂，或在下方卡片点「选定这家」，即可在全地图上直接显示路线。</p>
-        </div>
-        <div class="map-controls">
-          <div class="map-mode-tabs" role="tablist" aria-label="地图图层切换">
-            <button class="chip map-mode-btn active" data-mode="amap" type="button">高德实景图</button>
-            <button class="chip map-mode-btn" data-mode="osm" type="button">OSM 地图</button>
-            <button class="chip map-mode-btn" data-mode="svg" type="button">手绘校园图</button>
-          </div>
-          <button id="mapToggleBtn" class="btn btn-ghost" type="button">收起地图</button>
-        </div>
-      </div>
-
-      <div id="mapBody">
-        <div class="map-start-bar">
-          <span class="filter-label">出发地</span>
-          <div id="mapStartFilters" class="filter-group"></div>
-          <button id="gpsBtn" class="chip sage" type="button">📍 我的实时定位</button>
-        </div>
-        <div class="map-canvas">
-          <div id="leafletViewport" class="leaflet-viewport">
-            <div id="leafletMapEl" class="leaflet-rotated-stage"></div>
-            <div class="map-compass" title="地图已顺时针旋转约 19.5° 使交大校园四角贴合画面">
-              <svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true">
-                <circle cx="18" cy="18" r="16" fill="rgba(255,253,249,0.9)" stroke="#CBB9A0" stroke-width="1.5"/>
-                <g transform="rotate(19.5 18 18)">
-                  <path d="M18 5 L21.5 18 L18 15.5 L14.5 18 Z" fill="#D9683F"/>
-                  <path d="M18 31 L20.8 18 L18 20 L15.2 18 Z" fill="#B5A391"/>
-                  <text x="18" y="13" font-size="6.5" font-weight="800" fill="#766154" text-anchor="middle" dy="-7">N</text>
-                </g>
-              </svg>
+          <div class="search-row">
+            <div class="search-box">
+              <span class="search-icon" aria-hidden="true">🔍</span>
+              <input
+                id="queryInput"
+                class="search-input"
+                type="text"
+                placeholder="搜食堂、菜品、口味、地标（按 / 快速输入）"
+                autocomplete="off"
+              >
+              <button id="clearQueryBtn" class="clear-btn hidden" type="button" aria-label="清空输入">✕</button>
             </div>
-            <div id="mapAttrib" class="map-attrib-pill">高德地图 · 交大闵行校区</div>
+            <button id="searchBtn" class="btn btn-primary" type="button">匹配</button>
+            <button id="heroRandomBtn" class="btn btn-gold" type="button">🎲 随机选一家</button>
           </div>
-          <div id="svgMapEl" class="svg-map-el hidden"></div>
+
+          <div class="community-quick-row">
+            <span class="presets-label">社区直搜：</span>
+            <a id="globalShuiyuanLink" class="comm-chip shuiyuan" href="https://shuiyuan.sjtu.edu.cn/search?q=%E9%97%B5%E8%A1%8C%20%E9%A3%9F%E5%A0%82%20%E6%8E%A8%E8%8D%90" target="_blank" rel="noopener noreferrer">🌊 去水源社区搜 ↗</a>
+            <a id="globalXhsLink" class="comm-chip xhs" href="https://www.xiaohongshu.com/search_result?keyword=%E4%B8%8A%E6%B5%B7%E4%BA%A4%E9%80%9A%E5%A4%A7%E5%AD%A6%20%E9%97%B5%E8%A1%8C%20%E9%A3%9F%E5%A0%82%20%E6%8E%A8%E8%8D%90&source=web_search_result_notes" target="_blank" rel="noopener noreferrer">📕 去小红书搜实拍 ↗</a>
+          </div>
+
+          <div id="presetsRow" class="presets-row"></div>
         </div>
-        <div id="mapRouteInfo" class="map-route-card hidden"></div>
+
+        <div class="hero-art" aria-hidden="true">
+          <img class="hero-dafeiyu" src="./assets/dafeiyu-full.png" alt="">
+          <img class="hero-frog" src="./assets/standee-frog.png" alt="">
+        </div>
+      </section>
+
+      <section class="panel filter-panel" aria-label="筛选条件">
+        <div class="filters-grid">
+          <div class="filter-group">
+            <span class="filter-label">餐段</span>
+            <div id="mealFilters" class="filter-group"></div>
+          </div>
+          <div class="filter-group">
+            <span class="filter-label">辣度</span>
+            <div id="spicyFilters" class="filter-group"></div>
+          </div>
+          <div class="filter-group">
+            <span class="filter-label">预算上限</span>
+            <div id="budgetFilters" class="filter-group"></div>
+          </div>
+          <div class="filter-group">
+            <span class="filter-label">食堂区域</span>
+            <div id="canteenFilters" class="filter-group"></div>
+          </div>
+          <div class="filter-group">
+            <span class="filter-label">口味偏好</span>
+            <div id="flavorFilters" class="filter-group"></div>
+          </div>
+          <div class="filters-footer">
+            <button id="resetFiltersBtn" class="btn btn-ghost" type="button">↺ 重置全部条件</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="whale-banner" aria-live="polite">
+        <img class="whale-avatar" src="./assets/dafeiyu-avatar.png" alt="大肥鱼">
+        <div class="whale-content">
+          <p id="whaleStatusText" class="whale-title">大肥鱼待命中：输入口味需求或点标签，我立刻算出真实匹配度！</p>
+          <div id="intentTags" class="intent-tags"></div>
+        </div>
+      </section>
+
+      <!-- 可内嵌 3D 地图槽位（在找窗口页显示） -->
+      <section id="inlineMapSlot" class="panel map-panel">
+        <div id="mapModule" class="map-module">
+          <div class="map-header">
+            <div>
+              <h2 class="map-title">🏙️ 交大闵行校区 · 3D 实景图寻</h2>
+              <p id="mapStatusText" class="map-status">拖动可旋转视角，点击任意 3D 食堂建筑或下方卡片「选定这家」直接显示路线。</p>
+            </div>
+            <div class="map-controls">
+              <div class="map-mode-tabs" role="tablist" aria-label="地图模式">
+                <button class="chip map-mode-btn active" data-mode="amap3d" type="button">高德 3D</button>
+                <button class="chip map-mode-btn" data-mode="openfreemap" type="button">OpenFreeMap 3D</button>
+                <button class="chip map-mode-btn" data-mode="svg" type="button">手绘校园图</button>
+              </div>
+              <button id="openFullMapBtn" class="btn btn-ghost" type="button">↗ 大屏 3D</button>
+              <button id="mapToggleBtn" class="btn btn-ghost" type="button">收起</button>
+            </div>
+          </div>
+
+          <div id="mapBody">
+            <div class="map-start-bar">
+              <span class="filter-label">出发地</span>
+              <div id="mapStartFilters" class="filter-group"></div>
+              <button id="gpsBtn" class="chip sage" type="button">📍 我的定位</button>
+            </div>
+
+            <div class="map-canvas">
+              <div id="glViewport" class="gl-viewport">
+                <div id="glMapEl" class="gl-map-el"></div>
+                <div class="map-dock" role="toolbar" aria-label="3D 视角控制">
+                  <button id="dock3DBtn" class="dock-btn active" type="button">3D 立体</button>
+                  <button id="dockRotLBtn" class="dock-btn" type="button" title="向左旋转">⟲</button>
+                  <button id="dockRotRBtn" class="dock-btn" type="button" title="向右旋转">⟳</button>
+                  <button id="dockFocusBtn" class="dock-btn" type="button" title="拉近看选中大楼">🔍 聚焦大楼</button>
+                  <button id="dockResetBtn" class="dock-btn" type="button" title="回到全校园视角">复位全景</button>
+                </div>
+                <div id="mapAttrib" class="map-attrib-pill">高德地图 · 交大闵行校区 3D</div>
+              </div>
+              <div id="svgMapEl" class="svg-map-el hidden"></div>
+            </div>
+
+            <div id="mapRouteInfo" class="map-route-card hidden"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 结果工具栏 -->
+      <div class="results-toolbar">
+        <div class="toolbar-left">
+          <span id="resultCountText" class="count-text"></span>
+          <span id="pickedSummaryText" class="picked-text"></span>
+        </div>
+        <div class="toolbar-right">
+          <select id="sortSelect" class="sort-select" aria-label="排序方式">
+            <option value="match">综合匹配优先</option>
+            <option value="distance">离出发地最近</option>
+            <option value="priceAsc">人均价格从低到高</option>
+            <option value="drama">短剧同款优先</option>
+          </select>
+          <div class="view-toggle" role="group" aria-label="视图切换">
+            <button id="viewGridBtn" class="chip active" type="button">卡片</button>
+            <button id="viewListBtn" class="chip" type="button">列表</button>
+          </div>
+        </div>
       </div>
-    </section>
 
-    <div class="result-summary">
-      <span id="resultCountText"></span>
-      <span id="pickedSummaryText"></span>
+      <div id="fallbackBox" class="fallback-box hidden">
+        <p id="fallbackText" class="fallback-text"></p>
+        <button id="relaxBtn" class="btn btn-primary" type="button">放宽条件再看看</button>
+      </div>
+
+      <main id="cardsGrid" class="cards-grid" aria-live="polite"></main>
     </div>
 
-    <div id="fallbackBox" class="fallback-box hidden">
-      <p id="fallbackText" class="fallback-text"></p>
-      <button id="relaxBtn" class="btn btn-primary" type="button">放宽条件再看看</button>
+    <!-- ========== Tab 2: 3D 地图全屏分栏页 ========== -->
+    <div id="tabMap" class="tab-panel hidden">
+      <div class="map-split-layout">
+        <aside class="panel map-sidebar">
+          <div class="sidebar-head">
+            <h3>食堂与窗口</h3>
+            <span id="sidebarCount" class="sidebar-count"></span>
+          </div>
+          <div id="sidebarCanteens" class="sidebar-canteens"></div>
+          <div id="sidebarList" class="sidebar-list"></div>
+        </aside>
+        <div id="fullMapSlot" class="panel map-panel map-full-slot"></div>
+      </div>
     </div>
 
-    <main id="cardsGrid" class="cards-grid" aria-live="polite"></main>
+    <!-- ========== Tab 3: 想吃清单 ========== -->
+    <div id="tabFav" class="tab-panel hidden">
+      <section class="panel fav-header-panel">
+        <div class="fav-top-row">
+          <div>
+            <h2 class="fav-title">❤️ 我的想吃清单</h2>
+            <p class="fav-desc">收藏、吃过打卡和个人干饭笔记都自动保存在浏览器本地。</p>
+          </div>
+          <button id="favRandomBtn" class="btn btn-primary" type="button">🎲 从清单抽一家</button>
+        </div>
+        <div class="fav-subtabs">
+          <button class="chip fav-subtab active" data-sub="want" type="button">想吃 (<span id="wantCount">0</span>)</button>
+          <button class="chip fav-subtab" data-sub="tried" type="button">吃过 (<span id="triedCount">0</span>)</button>
+          <button class="chip fav-subtab" data-sub="noted" type="button">有笔记 (<span id="notedCount">0</span>)</button>
+        </div>
+      </section>
+      <div id="favGrid" class="cards-grid"></div>
+      <div id="favEmpty" class="panel empty-state hidden">
+        <p id="favEmptyText">清单还是空的，去「找窗口」点亮几个 ♡ 吧！</p>
+        <button id="goFindBtn" class="btn btn-primary" type="button">去逛逛窗口</button>
+      </div>
+    </div>
 
     <footer class="app-footer">
-      <span>数据说明：覆盖交大闵行校区 9 大就餐点共 34 个代表性窗口，价格为校园参考均价；地图坐标源自 OpenStreetMap。</span>
+      <span>《SJTU今天的饭》 · 闵行校区 9 大就餐点 34 个代表性窗口 · 建筑与地理数据源自 OpenStreetMap</span>
       <button id="frogEggBtn" class="btn btn-ghost" type="button"><img class="btn-mini-icon standee-mini" src="./assets/standee-frog.png" alt=""> 今日校园流动立牌观测点</button>
     </footer>
   </div>
 
-  <!-- 弹窗：大肥鱼盲盒 & 流动奶蛙立牌 -->
+  <!-- 底部固定对比栏 -->
+  <div id="compareBar" class="compare-bar hidden" aria-live="polite">
+    <div class="compare-bar-inner">
+      <span class="compare-label">对比 <strong id="compareCount">0</strong>/3</span>
+      <div id="compareChips" class="compare-chips"></div>
+      <div class="compare-bar-actions">
+        <button id="compareClearBtn" class="btn btn-ghost" type="button">清空</button>
+        <button id="compareOpenBtn" class="btn btn-primary" type="button">开始对比</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 通用弹窗：详情 / 对比 / 盲盒 / 流动立牌 -->
   <div id="modalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <div id="modalGraphic"></div>
-      <h2 id="modalTitle" class="modal-title"></h2>
-      <p id="modalDesc" class="modal-desc"></p>
-      <div id="modalBody" class="modal-pick-box"></div>
-      <div id="modalActions" class="modal-actions"></div>
+    <div id="modalCard" class="modal-card">
+      <button id="modalCloseX" class="modal-close-x" type="button" aria-label="关闭">✕</button>
+      <div id="modalContent"></div>
     </div>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="./data.js?v=20261225c"></script>
-  <script src="./recommender.js?v=20261225c"></script>
-  <script src="./campus-map.js?v=20261225c"></script>
-  <script src="./online-map.js?v=20261225c"></script>
-  <script src="./app.js?v=20261225c"></script>
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="./data.js?v=20261228a"></script>
+  <script src="./recommender.js?v=20261228a"></script>
+  <script src="./sjtu-buildings.js?v=20261228a"></script>
+  <script src="./campus-map.js?v=20261228a"></script>
+  <script src="./online-map.js?v=20261228a"></script>
+  <script src="./app.js?v=20261228a"></script>
 </body>
 </html>

@@ -1,7 +1,12 @@
 'use strict';
 
 const assert = require('assert');
-const { SJTU_CANTEEN_WINDOWS } = require('./data.js');
+const {
+  SJTU_CANTEEN_WINDOWS,
+  buildCommunityLinks,
+  buildGlobalCommunityLinks
+} = require('./data.js');
+const { SJTU_3D_BUILDINGS } = require('./sjtu-buildings.js');
 const {
   parseNaturalQuery,
   recommendWindows,
@@ -230,6 +235,38 @@ test('CAMPUS_ROTATION_DEG and computeRotatedFitZoom align SJTU campus cleanly', 
   assert(CAMPUS_ROTATION_DEG > 18 && CAMPUS_ROTATION_DEG < 21, `Unexpected angle: ${CAMPUS_ROTATION_DEG}`);
   const z = computeRotatedFitZoom(920, 520);
   assert(Number.isFinite(z) && z >= 14.5 && z <= 17.5, `Unexpected zoom: ${z}`);
+});
+
+test('All 34 windows include Shuiyuan and Xiaohongshu review summaries', () => {
+  for (const w of SJTU_CANTEEN_WINDOWS) {
+    assert(typeof w.shuiyuanTip === 'string' && w.shuiyuanTip.length > 4, `Missing shuiyuanTip on ${w.id}`);
+    assert(typeof w.xhsTip === 'string' && w.xhsTip.length > 4, `Missing xhsTip on ${w.id}`);
+  }
+});
+
+test('Community search link builders produce valid encoded URLs', () => {
+  const fish = SJTU_CANTEEN_WINDOWS.find(w => w.id === 'c1-grilled-fish');
+  const links = buildCommunityLinks(fish);
+  assert(links.shuiyuan.startsWith('https://shuiyuan.sjtu.edu.cn/search?q='));
+  assert(links.xiaohongshu.startsWith('https://www.xiaohongshu.com/search_result?keyword='));
+  assert(links.dianping.startsWith('https://www.dianping.com/search/keyword/'));
+  assert(links.amapNav.startsWith('https://uri.amap.com/search?keyword='));
+  const gLinks = buildGlobalCommunityLinks('烤鱼');
+  assert(gLinks.shuiyuan.includes(encodeURIComponent('烤鱼')));
+  assert(gLinks.xiaohongshu.includes(encodeURIComponent('烤鱼')));
+});
+
+test('SJTU_3D_BUILDINGS GeoJSON includes 3D building footprints for all 9 canteens', () => {
+  assert.strictEqual(SJTU_3D_BUILDINGS.type, 'FeatureCollection');
+  assert(SJTU_3D_BUILDINGS.features.length >= 20);
+  const foundCanteens = new Set(
+    SJTU_3D_BUILDINGS.features
+      .filter(f => f.properties && f.properties.kind === 'canteen')
+      .map(f => f.properties.canteenShort)
+  );
+  for (const c of ['一餐', '二餐', '三餐', '四餐', '五餐', '六餐', '七餐', '玉兰苑', '哈乐']) {
+    assert(foundCanteens.has(c), `Missing 3D building footprint for ${c}`);
+  }
 });
 
 console.log(`\nALL ${passed} TESTS PASSED`);

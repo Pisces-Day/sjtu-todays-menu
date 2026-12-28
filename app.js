@@ -6,31 +6,72 @@
   var OPTIONS = NS.FILTER_OPTIONS;
   var PRESETS = NS.PRESET_QUERIES;
   var SPICY_LABELS = NS.SPICY_LABELS;
+  var STORAGE_KEY = 'sjtu_food_user_state_v1';
+
+  function loadUserState() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return { want: [], tried: [], notes: {}, theme: 'light' };
+      var parsed = JSON.parse(raw);
+      return {
+        want: Array.isArray(parsed.want) ? parsed.want : [],
+        tried: Array.isArray(parsed.tried) ? parsed.tried : [],
+        notes: parsed.notes && typeof parsed.notes === 'object' ? parsed.notes : {},
+        theme: parsed.theme === 'dark' ? 'dark' : 'light'
+      };
+    } catch (e) {
+      return { want: [], tried: [], notes: {}, theme: 'light' };
+    }
+  }
+
+  var userState = loadUserState();
+
+  function saveUserState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(userState));
+    } catch (e) {
+      // Ignore storage quota errors
+    }
+  }
 
   var state = {
+    activeTab: 'find',
     text: '',
     mealPeriod: null,
     spicyPref: '',
     maxBudget: null,
     areaOrCanteen: null,
     flavors: [],
-    expandedIds: {},
+    sortBy: 'match',
+    viewMode: 'grid',
+    favSubTab: 'want',
+    compareIds: [],
     pickedId: null,
     lastResponse: null,
     mapStartKey: 'baotu',
     gpsCoord: null,
     mapSelectedCanteen: null,
-    mapCollapsed: false
+    mapCollapsed: false,
+    sidebarCanteen: null
   };
 
   var els = {
-    scrollMapBtn: document.getElementById('scrollMapBtn'),
+    brandHomeBtn: document.getElementById('brandHomeBtn'),
+    favBadge: document.getElementById('favBadge'),
+    departurePill: document.getElementById('departurePill'),
+    departureLabel: document.getElementById('departureLabel'),
+    themeToggleBtn: document.getElementById('themeToggleBtn'),
     shareBtn: document.getElementById('shareBtn'),
-    phoneModeBtn: document.getElementById('phoneModeBtn'),
     blindBoxBtn: document.getElementById('blindBoxBtn'),
+    tabFind: document.getElementById('tabFind'),
+    tabMap: document.getElementById('tabMap'),
+    tabFav: document.getElementById('tabFav'),
     queryInput: document.getElementById('queryInput'),
     clearQueryBtn: document.getElementById('clearQueryBtn'),
     searchBtn: document.getElementById('searchBtn'),
+    heroRandomBtn: document.getElementById('heroRandomBtn'),
+    globalShuiyuanLink: document.getElementById('globalShuiyuanLink'),
+    globalXhsLink: document.getElementById('globalXhsLink'),
     presetsRow: document.getElementById('presetsRow'),
     mealFilters: document.getElementById('mealFilters'),
     spicyFilters: document.getElementById('spicyFilters'),
@@ -40,30 +81,55 @@
     resetFiltersBtn: document.getElementById('resetFiltersBtn'),
     whaleStatusText: document.getElementById('whaleStatusText'),
     intentTags: document.getElementById('intentTags'),
-    resultCountText: document.getElementById('resultCountText'),
-    pickedSummaryText: document.getElementById('pickedSummaryText'),
-    fallbackBox: document.getElementById('fallbackBox'),
-    fallbackText: document.getElementById('fallbackText'),
-    relaxBtn: document.getElementById('relaxBtn'),
-    cardsGrid: document.getElementById('cardsGrid'),
-    frogEggBtn: document.getElementById('frogEggBtn'),
-    mapSection: document.getElementById('mapSection'),
+    inlineMapSlot: document.getElementById('inlineMapSlot'),
+    fullMapSlot: document.getElementById('fullMapSlot'),
+    mapModule: document.getElementById('mapModule'),
     mapStatusText: document.getElementById('mapStatusText'),
+    openFullMapBtn: document.getElementById('openFullMapBtn'),
     mapToggleBtn: document.getElementById('mapToggleBtn'),
     mapBody: document.getElementById('mapBody'),
     mapStartFilters: document.getElementById('mapStartFilters'),
     gpsBtn: document.getElementById('gpsBtn'),
-    leafletViewport: document.getElementById('leafletViewport'),
-    leafletMapEl: document.getElementById('leafletMapEl'),
-    mapAttrib: document.getElementById('mapAttrib'),
+    glViewport: document.getElementById('glViewport'),
+    glMapEl: document.getElementById('glMapEl'),
     svgMapEl: document.getElementById('svgMapEl'),
+    mapAttrib: document.getElementById('mapAttrib'),
+    dock3DBtn: document.getElementById('dock3DBtn'),
+    dockRotLBtn: document.getElementById('dockRotLBtn'),
+    dockRotRBtn: document.getElementById('dockRotRBtn'),
+    dockFocusBtn: document.getElementById('dockFocusBtn'),
+    dockResetBtn: document.getElementById('dockResetBtn'),
     mapRouteInfo: document.getElementById('mapRouteInfo'),
+    resultCountText: document.getElementById('resultCountText'),
+    pickedSummaryText: document.getElementById('pickedSummaryText'),
+    sortSelect: document.getElementById('sortSelect'),
+    viewGridBtn: document.getElementById('viewGridBtn'),
+    viewListBtn: document.getElementById('viewListBtn'),
+    fallbackBox: document.getElementById('fallbackBox'),
+    fallbackText: document.getElementById('fallbackText'),
+    relaxBtn: document.getElementById('relaxBtn'),
+    cardsGrid: document.getElementById('cardsGrid'),
+    sidebarCount: document.getElementById('sidebarCount'),
+    sidebarCanteens: document.getElementById('sidebarCanteens'),
+    sidebarList: document.getElementById('sidebarList'),
+    favRandomBtn: document.getElementById('favRandomBtn'),
+    wantCount: document.getElementById('wantCount'),
+    triedCount: document.getElementById('triedCount'),
+    notedCount: document.getElementById('notedCount'),
+    favGrid: document.getElementById('favGrid'),
+    favEmpty: document.getElementById('favEmpty'),
+    favEmptyText: document.getElementById('favEmptyText'),
+    goFindBtn: document.getElementById('goFindBtn'),
+    frogEggBtn: document.getElementById('frogEggBtn'),
+    compareBar: document.getElementById('compareBar'),
+    compareCount: document.getElementById('compareCount'),
+    compareChips: document.getElementById('compareChips'),
+    compareClearBtn: document.getElementById('compareClearBtn'),
+    compareOpenBtn: document.getElementById('compareOpenBtn'),
     modalBackdrop: document.getElementById('modalBackdrop'),
-    modalGraphic: document.getElementById('modalGraphic'),
-    modalTitle: document.getElementById('modalTitle'),
-    modalDesc: document.getElementById('modalDesc'),
-    modalBody: document.getElementById('modalBody'),
-    modalActions: document.getElementById('modalActions'),
+    modalCard: document.getElementById('modalCard'),
+    modalCloseX: document.getElementById('modalCloseX'),
+    modalContent: document.getElementById('modalContent'),
     toast: document.getElementById('toast')
   };
 
@@ -85,13 +151,11 @@
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () {
       els.toast.classList.add('hidden');
-    }, 3200);
+    }, 3000);
   }
 
   function getActiveStartCoord() {
-    if (state.mapStartKey === 'gps' && state.gpsCoord) {
-      return state.gpsCoord;
-    }
+    if (state.mapStartKey === 'gps' && state.gpsCoord) return state.gpsCoord;
     var list = NS.REAL_CAMPUS_LANDMARKS;
     for (var i = 0; i < list.length; i++) {
       if (list[i].key === state.mapStartKey) return list[i];
@@ -99,34 +163,154 @@
     return list[0];
   }
 
+  function updateDeparturePill() {
+    var s = getActiveStartCoord();
+    els.departureLabel.textContent = (s.short || '包图') + '出发';
+  }
+
+  function applyTheme(t) {
+    userState.theme = t === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', userState.theme);
+    els.themeToggleBtn.textContent = userState.theme === 'dark' ? '☀️' : '🌙';
+    saveUserState();
+    if (mapController) mapController.setTheme(userState.theme);
+  }
+
   function updateModeTabs(activeMode) {
     var btns = document.querySelectorAll('.map-mode-btn');
     for (var i = 0; i < btns.length; i++) {
-      var m = btns[i].getAttribute('data-mode');
-      btns[i].classList.toggle('active', m === activeMode);
+      btns[i].classList.toggle('active', btns[i].getAttribute('data-mode') === activeMode);
     }
   }
 
   var mapController = NS.createOnlineMapController({
-    viewportEl: els.leafletViewport,
-    leafletEl: els.leafletMapEl,
+    viewportEl: els.glViewport,
+    glEl: els.glMapEl,
     svgEl: els.svgMapEl,
     attribEl: els.mapAttrib,
+    theme: userState.theme,
     onSelectCanteen: function (canteen) {
       state.mapSelectedCanteen = canteen;
+      state.sidebarCanteen = canteen;
       state.mapCollapsed = false;
-      state.areaOrCanteen = canteen;
-      renderFilters();
-      updateResults(false);
+      if (state.activeTab === 'find') {
+        state.areaOrCanteen = canteen;
+        renderFilters();
+        updateResults(false);
+      } else {
+        renderMapSidebar();
+        renderCampusMap();
+      }
       var loc = NS.REAL_CAMPUS_LOCATIONS[canteen];
-      showToast('已筛选并定位到：' + (loc ? loc.name : canteen));
+      showToast('已定位 3D 大楼：' + (loc ? loc.name : canteen));
     },
-    onModeChange: function (activeMode) {
-      updateModeTabs(activeMode);
+    onModeChange: function (m) {
+      updateModeTabs(m);
     }
   });
 
-  function readUrlParams() {
+  function updateGlobalCommunityLinks() {
+    var links = NS.buildGlobalCommunityLinks(state.text);
+    els.globalShuiyuanLink.href = links.shuiyuan;
+    els.globalXhsLink.href = links.xiaohongshu;
+  }
+
+  function updateSavedCounts() {
+    var wantN = userState.want.length;
+    var triedN = userState.tried.length;
+    var notedN = Object.keys(userState.notes).filter(function (k) {
+      return String(userState.notes[k] || '').trim().length > 0;
+    }).length;
+    els.wantCount.textContent = wantN;
+    els.triedCount.textContent = triedN;
+    els.notedCount.textContent = notedN;
+    els.favBadge.textContent = wantN;
+    els.favBadge.classList.toggle('hidden', wantN === 0);
+  }
+
+  function toggleListMembership(listName, id) {
+    var arr = userState[listName];
+    var idx = arr.indexOf(id);
+    if (idx === -1) {
+      arr.push(id);
+      showToast(listName === 'want' ? '❤️ 已加入想吃清单' : '✅ 已标记为吃过');
+    } else {
+      arr.splice(idx, 1);
+      showToast(listName === 'want' ? '已移出想吃清单' : '已取消吃过标记');
+    }
+    saveUserState();
+    updateSavedCounts();
+    if (state.lastResponse) renderCards(state.lastResponse);
+    if (state.activeTab === 'fav') renderFavTab();
+  }
+
+  function toggleCompare(id) {
+    var idx = state.compareIds.indexOf(id);
+    if (idx !== -1) {
+      state.compareIds.splice(idx, 1);
+    } else {
+      if (state.compareIds.length >= 3) {
+        showToast('最多同时对比 3 家窗口哦，请先移除一家');
+        return;
+      }
+      state.compareIds.push(id);
+    }
+    renderCompareBar();
+    if (state.lastResponse) renderCards(state.lastResponse);
+  }
+
+  function renderCompareBar() {
+    var ids = state.compareIds;
+    els.compareCount.textContent = ids.length;
+    els.compareBar.classList.toggle('hidden', ids.length === 0);
+    els.compareChips.innerHTML = ids.map(function (id) {
+      var w = WINDOWS.find(function (x) { return x.id === id; });
+      if (!w) return '';
+      return '<span class="compare-chip">' + escapeHtml(w.canteenShort + '·' + w.windowName) +
+        '<button type="button" data-rm="' + escapeHtml(id) + '" aria-label="移除">✕</button></span>';
+    }).join('');
+    var rmBtns = els.compareChips.querySelectorAll('button[data-rm]');
+    for (var i = 0; i < rmBtns.length; i++) {
+      rmBtns[i].addEventListener('click', function (ev) {
+        toggleCompare(ev.currentTarget.getAttribute('data-rm'));
+      });
+    }
+  }
+
+  function switchTab(tab) {
+    state.activeTab = tab;
+    var tabBtns = document.querySelectorAll('.nav-tab');
+    for (var i = 0; i < tabBtns.length; i++) {
+      tabBtns[i].classList.toggle('active', tabBtns[i].getAttribute('data-tab') === tab);
+    }
+    els.tabFind.classList.toggle('hidden', tab !== 'find');
+    els.tabMap.classList.toggle('hidden', tab !== 'map');
+    els.tabFav.classList.toggle('hidden', tab !== 'fav');
+
+    // 复用同一个 MapLibre WebGL 实例在不同页签间切换
+    if (tab === 'map') {
+      els.fullMapSlot.appendChild(els.mapModule);
+      state.mapCollapsed = false;
+      els.openFullMapBtn.classList.add('hidden');
+      renderMapSidebar();
+      renderCampusMap();
+      mapController.resize();
+      setTimeout(function () { mapController.resetCamera(); }, 120);
+    } else if (tab === 'find') {
+      els.inlineMapSlot.appendChild(els.mapModule);
+      els.openFullMapBtn.classList.remove('hidden');
+      renderCampusMap();
+      mapController.resize();
+    } else if (tab === 'fav') {
+      renderFavTab();
+    }
+
+    try {
+      window.location.hash = tab === 'find' ? '#/find' : (tab === 'map' ? '#/map' : '#/fav');
+    } catch (e) {}
+  }
+
+  function readUrlState() {
     try {
       var params = new URLSearchParams(window.location.search);
       var q = params.get('q');
@@ -146,16 +330,13 @@
         state.pickedId = pick;
         state.mapSelectedCanteen = found.canteenShort;
       }
-    } catch (e) {
-      // Ignore URL parsing errors in restricted environments
-    }
+    } catch (e) {}
   }
 
   function buildShareUrl() {
-    var base = window.location.origin + window.location.pathname;
-    if (window.location.protocol === 'file:') {
-      base = window.location.href.split('?')[0];
-    }
+    var base = window.location.protocol === 'file:'
+      ? window.location.href.split('?')[0].split('#')[0]
+      : (window.location.origin + window.location.pathname);
     var params = new URLSearchParams();
     if (state.text.trim()) params.set('q', state.text.trim());
     if (state.areaOrCanteen) params.set('canteen', state.areaOrCanteen);
@@ -168,7 +349,7 @@
     var url = buildShareUrl();
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       navigator.clipboard.writeText(url).then(function () {
-        showToast('🔗 已复制分享链接，发给同学打开就能直达当前推荐！');
+        showToast('🔗 已复制分享链接，发给同学即可直达！');
       }).catch(function () {
         window.prompt('复制以下链接分享给同学：', url);
       });
@@ -182,8 +363,8 @@
       return (
         '<div class="match-ring-wrap">' +
           '<svg class="match-ring" viewBox="0 0 60 60" aria-hidden="true">' +
-            '<circle cx="30" cy="30" r="24" fill="#FBF1DA" stroke="rgba(224,159,62,0.5)" stroke-width="4"/>' +
-            '<text x="30" y="34" text-anchor="middle" font-size="13" font-weight="800" fill="#9A630D">' +
+            '<circle cx="30" cy="30" r="24" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="3.5"/>' +
+            '<text x="30" y="34" text-anchor="middle" font-size="12" font-weight="800" fill="var(--gold)">' +
               (tier === '短剧同款' ? '同款' : '口碑') +
             '</text>' +
           '</svg>' +
@@ -191,21 +372,19 @@
         '</div>'
       );
     }
-
     var r = 24;
     var c = 2 * Math.PI * r;
     var offset = c - (percent / 100) * c;
-    var strokeColor = percent >= 84 ? '#D9683F' : (percent >= 68 ? '#5F8F64' : (percent >= 58 ? '#E09F3E' : '#9B8A7E'));
+    var strokeColor = percent >= 84 ? '#E84921' : (percent >= 68 ? '#3F7D56' : (percent >= 58 ? '#D9922B' : '#9B8A7E'));
     var tierClass = percent >= 84 ? 'tier-perfect' : (percent >= 68 ? 'tier-good' : (percent >= 58 ? 'tier-ok' : 'tier-low'));
 
     return (
-      '<div class="match-ring-wrap" aria-label="匹配度 ' + percent + '%">' +
+      '<div class="match-ring-wrap">' +
         '<svg class="match-ring" viewBox="0 0 60 60">' +
-          '<circle cx="30" cy="30" r="' + r + '" fill="none" stroke="rgba(74,53,40,0.1)" stroke-width="5"/>' +
-          '<circle cx="30" cy="30" r="' + r + '" fill="none" stroke="' + strokeColor + '" stroke-width="5" ' +
-            'stroke-linecap="round" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + offset.toFixed(1) + '" ' +
-            'transform="rotate(-90 30 30)"/>' +
-          '<text x="30" y="34" text-anchor="middle" font-size="13" font-weight="800" fill="#3D2C22">' + percent + '%</text>' +
+          '<circle cx="30" cy="30" r="' + r + '" fill="none" stroke="rgba(120,95,75,0.16)" stroke-width="5"/>' +
+          '<circle cx="30" cy="30" r="' + r + '" fill="none" stroke="' + strokeColor + '" stroke-width="5" stroke-linecap="round" ' +
+            'stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + offset.toFixed(1) + '" transform="rotate(-90 30 30)"/>' +
+          '<text x="30" y="34" text-anchor="middle" font-size="13" font-weight="800" fill="currentColor">' + percent + '%</text>' +
         '</svg>' +
         '<span class="match-tier ' + tierClass + '">' + escapeHtml(tier) + '</span>' +
       '</div>'
@@ -229,7 +408,7 @@
   }
 
   function renderPresets() {
-    els.presetsRow.innerHTML = '<span class="presets-label">试试一键体验：</span>';
+    els.presetsRow.innerHTML = '<span class="presets-label">快捷场景：</span>';
     for (var i = 0; i < PRESETS.length; i++) {
       (function (preset) {
         var btn = document.createElement('button');
@@ -248,46 +427,35 @@
   }
 
   function renderFilters() {
-    var mealItems = [{ value: null, label: '不限' }].concat(
+    renderFilterGroup(els.mealFilters, [{ value: null, label: '不限' }].concat(
       OPTIONS.mealPeriods.map(function (m) { return { value: m, label: m }; })
-    );
-    renderFilterGroup(els.mealFilters, mealItems, function (it) { return state.mealPeriod === it.value; }, function (it) {
-      state.mealPeriod = it.value;
-      renderFilters();
-      updateResults();
+    ), function (it) { return state.mealPeriod === it.value; }, function (it) {
+      state.mealPeriod = it.value; renderFilters(); updateResults();
     });
 
-    var spicyItems = [{ value: '', label: '不限' }].concat(OPTIONS.spicyLevels);
-    renderFilterGroup(els.spicyFilters, spicyItems, function (it) { return state.spicyPref === it.value; }, function (it) {
-      state.spicyPref = it.value;
-      renderFilters();
-      updateResults();
-    });
+    renderFilterGroup(els.spicyFilters, [{ value: '', label: '不限' }].concat(OPTIONS.spicyLevels),
+      function (it) { return state.spicyPref === it.value; }, function (it) {
+        state.spicyPref = it.value; renderFilters(); updateResults();
+      });
 
-    var budgetItems = [{ value: null, label: '不限' }].concat(OPTIONS.budgets);
-    renderFilterGroup(els.budgetFilters, budgetItems, function (it) { return state.maxBudget === it.value; }, function (it) {
-      state.maxBudget = it.value;
-      renderFilters();
-      updateResults();
-    });
+    renderFilterGroup(els.budgetFilters, [{ value: null, label: '不限' }].concat(OPTIONS.budgets),
+      function (it) { return state.maxBudget === it.value; }, function (it) {
+        state.maxBudget = it.value; renderFilters(); updateResults();
+      });
 
-    var canteenItems = [{ value: null, label: '全校区' }].concat(
+    renderFilterGroup(els.canteenFilters, [{ value: null, label: '全校区' }].concat(
       OPTIONS.canteens.map(function (c) { return { value: c, label: c }; })
-    );
-    renderFilterGroup(els.canteenFilters, canteenItems, function (it) { return state.areaOrCanteen === it.value; }, function (it) {
-      state.areaOrCanteen = it.value;
-      renderFilters();
-      updateResults();
+    ), function (it) { return state.areaOrCanteen === it.value; }, function (it) {
+      state.areaOrCanteen = it.value; renderFilters(); updateResults();
     });
 
-    var flavorItems = OPTIONS.flavors.map(function (f) { return { value: f, label: f }; });
-    renderFilterGroup(els.flavorFilters, flavorItems, function (it) { return state.flavors.indexOf(it.value) !== -1; }, function (it) {
-      var idx = state.flavors.indexOf(it.value);
-      if (idx === -1) state.flavors.push(it.value);
-      else state.flavors.splice(idx, 1);
-      renderFilters();
-      updateResults();
-    }, 'sage');
+    renderFilterGroup(els.flavorFilters, OPTIONS.flavors.map(function (f) { return { value: f, label: f }; }),
+      function (it) { return state.flavors.indexOf(it.value) !== -1; }, function (it) {
+        var idx = state.flavors.indexOf(it.value);
+        if (idx === -1) state.flavors.push(it.value);
+        else state.flavors.splice(idx, 1);
+        renderFilters(); updateResults();
+      }, 'sage');
   }
 
   function renderWhaleBanner(response) {
@@ -296,205 +464,227 @@
     if (state.spicyPref !== '') tags.push('筛选:' + SPICY_LABELS[parseInt(state.spicyPref, 10)]);
     if (state.maxBudget !== null) tags.push('筛选:≤' + state.maxBudget + '元');
     if (state.areaOrCanteen) tags.push('筛选:' + state.areaOrCanteen);
-    for (var f = 0; f < state.flavors.length; f++) {
-      tags.push('口味:' + state.flavors[f]);
-    }
-
-    var seen = {};
-    var uniqueTags = [];
-    for (var i = 0; i < tags.length; i++) {
-      if (!seen[tags[i]]) {
-        seen[tags[i]] = true;
-        uniqueTags.push(tags[i]);
-      }
-    }
+    for (var f = 0; f < state.flavors.length; f++) tags.push('口味:' + state.flavors[f]);
+    var uniqueTags = tags.filter(function (v, idx, self) { return self.indexOf(v) === idx; });
 
     if (!response.hasActiveQuery) {
-      els.whaleStatusText.textContent = '大肥鱼待命中：先为你置顶了短剧 3 道主角同款，输入口味需求立刻算出真实匹配度！';
-      els.intentTags.innerHTML = '<span class="intent-tag">支持自然语言</span><span class="intent-tag">支持否定词（如：不要辣）</span><span class="intent-tag">支持地标（如：包图/电院）</span>';
+      els.whaleStatusText.textContent = '大肥鱼待命中：已置顶短剧 3 道同款，点击卡片可查水源/小红书评价并直搜原帖！';
+      els.intentTags.innerHTML = '<span class="intent-tag">支持自然语言</span><span class="intent-tag">支持否定词（如：不要辣）</span><span class="intent-tag">3D 建筑点击直达</span>';
       return;
     }
 
     var top = response.topMatches[0];
     if (response.fallbackUsed) {
-      els.whaleStatusText.textContent = '大肥鱼解析完成：当前条件太苛刻啦，已为你找出最接近的 3 个备选窗口。';
+      els.whaleStatusText.textContent = '大肥鱼解析完成：当前条件较严，已为你找出最接近的 3 个备选窗口。';
     } else if (top) {
-      els.whaleStatusText.textContent =
-        '大肥鱼推荐首推：' + top.item.canteenShort + ' · ' + top.item.floor + ' ' + top.item.windowName +
-        '（匹配度 ' + top.matchPercent + '%）！';
+      els.whaleStatusText.textContent = '大肥鱼首推：' + top.item.canteenShort + ' · ' + top.item.floor + ' ' + top.item.windowName + '（匹配度 ' + top.matchPercent + '%）！';
     }
+    els.intentTags.innerHTML = uniqueTags.map(function (t) { return '<span class="intent-tag">' + escapeHtml(t) + '</span>'; }).join('');
+  }
 
-    els.intentTags.innerHTML = uniqueTags.map(function (t) {
-      return '<span class="intent-tag">' + escapeHtml(t) + '</span>';
-    }).join('');
+  function sortEntries(entries) {
+    var start = getActiveStartCoord();
+    var copy = entries.slice();
+    if (state.sortBy === 'distance') {
+      copy.sort(function (a, b) {
+        var ra = NS.estimateRealRoute(start, a.item.canteenShort);
+        var rb = NS.estimateRealRoute(start, b.item.canteenShort);
+        return (ra ? ra.meters : 9999) - (rb ? rb.meters : 9999);
+      });
+    } else if (state.sortBy === 'priceAsc') {
+      copy.sort(function (a, b) { return a.item.priceAvg - b.item.priceAvg; });
+    } else if (state.sortBy === 'drama') {
+      copy.sort(function (a, b) {
+        var ad = a.item.dramaTag ? 1 : 0;
+        var bd = b.item.dramaTag ? 1 : 0;
+        if (bd !== ad) return bd - ad;
+        return (b.matchPercent || 0) - (a.matchPercent || 0);
+      });
+    }
+    return copy;
+  }
+
+  function buildCardHtml(entry) {
+    var item = entry.item;
+    var start = getActiveStartCoord();
+    var route = NS.estimateRealRoute(start, item.canteenShort);
+    var isPicked = state.pickedId === item.id;
+    var isWant = userState.want.indexOf(item.id) !== -1;
+    var isCmp = state.compareIds.indexOf(item.id) !== -1;
+    var noteText = String(userState.notes[item.id] || '').trim();
+    var spicyText = SPICY_LABELS[item.spicyLevel] + (item.spicyLevel > 0 ? ' ' + '🌶'.repeat(item.spicyLevel) : '');
+
+    return (
+      '<article class="window-card' + (isPicked ? ' picked' : '') + (item.dramaTag ? ' is-drama' : '') + '" data-id="' + escapeHtml(item.id) + '">' +
+        '<div class="card-top">' +
+          '<div class="card-heading">' +
+            '<div class="canteen-line">' +
+              '<span class="canteen-badge">' + escapeHtml(item.canteenShort) + '</span>' +
+              '<span class="floor-badge">' + escapeHtml(item.floor) + '</span>' +
+              (item.dramaTag ? '<span class="drama-badge">🎬 同款</span>' : '') +
+            '</div>' +
+            '<h3 class="window-name">' + escapeHtml(item.windowName) + '</h3>' +
+          '</div>' +
+          '<div class="card-top-right">' +
+            '<button class="heart-btn' + (isWant ? ' active' : '') + '" data-action="want" data-id="' + escapeHtml(item.id) + '" type="button" title="想吃清单">' + (isWant ? '♥' : '♡') + '</button>' +
+            renderMatchRing(entry.matchPercent, entry.tier) +
+          '</div>' +
+        '</div>' +
+        '<div class="dishes-row">' + item.signatureDishes.map(function (d) { return '<span class="dish-pill">' + escapeHtml(d) + '</span>'; }).join('') + '</div>' +
+        '<div class="meta-row">' +
+          '<span class="meta-price">¥' + item.priceMin + '–' + item.priceMax + '</span>' +
+          '<span>' + escapeHtml(spicyText) + '</span>' +
+          (route ? '<span>约 ' + route.meters + 'm · 步行 ' + route.walkMins + ' 分</span>' : '') +
+        '</div>' +
+        '<div class="review-box sy"><span class="review-badge sy">水源</span><span>' + escapeHtml(item.shuiyuanTip || item.highlight) + '</span></div>' +
+        '<div class="review-box xhs"><span class="review-badge xhs">小红书</span><span>' + escapeHtml(item.xhsTip || '') + '</span></div>' +
+        (noteText ? '<div class="card-note-preview">📝 我的笔记：' + escapeHtml(noteText) + '</div>' : '') +
+        '<div class="card-actions">' +
+          '<button class="btn btn-ghost" data-action="detail" data-id="' + escapeHtml(item.id) + '" type="button">详情&搜帖</button>' +
+          '<button class="btn btn-ghost' + (isCmp ? ' active' : '') + '" data-action="compare" data-id="' + escapeHtml(item.id) + '" type="button">' + (isCmp ? '✓ 已加对比' : '+ 对比') + '</button>' +
+          '<button class="btn btn-primary" data-action="pick" data-id="' + escapeHtml(item.id) + '" type="button">' + (isPicked ? '✅ 已定这家' : '3D定位') + '</button>' +
+        '</div>' +
+      '</article>'
+    );
+  }
+
+  function bindCardContainerEvents(container) {
+    var cards = container.querySelectorAll('.window-card');
+    for (var i = 0; i < cards.length; i++) {
+      cards[i].addEventListener('click', function (ev) {
+        var actionBtn = ev.target.closest('button[data-action]');
+        if (actionBtn) {
+          ev.stopPropagation();
+          var act = actionBtn.getAttribute('data-action');
+          var id = actionBtn.getAttribute('data-id');
+          if (act === 'want') toggleListMembership('want', id);
+          else if (act === 'compare') toggleCompare(id);
+          else if (act === 'detail') openDetailModal(id);
+          else if (act === 'pick') selectWindow(id);
+          return;
+        }
+        openDetailModal(ev.currentTarget.getAttribute('data-id'));
+      });
+    }
   }
 
   function renderCards(response) {
-    var displayList = response.topMatches;
+    var displayList = sortEntries(response.topMatches);
+    els.cardsGrid.classList.toggle('list-view', state.viewMode === 'list');
 
     if (response.hasActiveQuery) {
       if (response.fallbackUsed) {
         els.fallbackBox.classList.remove('hidden');
-        els.fallbackText.textContent = '没有完全满足所有条件的窗口（均低于 58% 匹配线），以下是最接近的 3 个备选供你参考。';
+        els.fallbackText.textContent = '没有完全满足所有条件的窗口（均低于 58% 匹配线），以下是最接近的 3 个备选。';
         els.resultCountText.textContent = '最接近备选：3 个窗口';
       } else {
         els.fallbackBox.classList.add('hidden');
-        els.resultCountText.textContent = '匹配到 ' + displayList.length + ' 个推荐窗口（按匹配度从高到低排序）';
+        els.resultCountText.textContent = '匹配到 ' + displayList.length + ' 个窗口';
       }
     } else {
       els.fallbackBox.classList.add('hidden');
-      els.resultCountText.textContent = '浏览全部 ' + displayList.length + ' 个闵行口碑窗口（短剧 3 道同款已置顶）';
+      els.resultCountText.textContent = '全部窗口 ' + displayList.length + ' 个（短剧同款置顶）';
     }
 
-    var pickedItem = state.pickedId
-      ? WINDOWS.find(function (w) { return w.id === state.pickedId; })
-      : null;
-    els.pickedSummaryText.textContent = pickedItem
-      ? '✅ 已锁定：' + pickedItem.canteenShort + ' · ' + pickedItem.floor + ' ' + pickedItem.windowName
-      : '';
+    var pickedItem = state.pickedId ? WINDOWS.find(function (w) { return w.id === state.pickedId; }) : null;
+    els.pickedSummaryText.textContent = pickedItem ? '✅ 已锁定：' + pickedItem.canteenShort + ' · ' + pickedItem.floor + ' ' + pickedItem.windowName : '';
 
-    var html = '';
-    for (var i = 0; i < displayList.length; i++) {
-      var entry = displayList[i];
-      var item = entry.item;
-      var isExpanded = Boolean(state.expandedIds[item.id]);
-      var isPicked = state.pickedId === item.id;
-      var spicyText = SPICY_LABELS[item.spicyLevel] + (item.spicyLevel > 0 ? ' ' + '🌶'.repeat(item.spicyLevel) : '');
+    els.cardsGrid.innerHTML = displayList.map(buildCardHtml).join('');
+    bindCardContainerEvents(els.cardsGrid);
+  }
 
-      var dishesHtml = item.signatureDishes.map(function (d) {
-        return '<span class="dish-pill">' + escapeHtml(d) + '</span>';
-      }).join('');
+  function renderFavTab() {
+    updateSavedCounts();
+    var ids = [];
+    if (state.favSubTab === 'want') ids = userState.want.slice();
+    else if (state.favSubTab === 'tried') ids = userState.tried.slice();
+    else ids = Object.keys(userState.notes).filter(function (k) { return String(userState.notes[k] || '').trim().length > 0; });
 
-      var reasonsHtml = entry.reasons.map(function (r) {
-        return '<span class="reason-pill">' + escapeHtml(r) + '</span>';
-      }).join('');
+    var entries = ids.map(function (id) {
+      var item = WINDOWS.find(function (w) { return w.id === id; });
+      if (!item) return null;
+      return { item: item, matchPercent: null, tier: item.dramaTag ? '短剧同款' : '口碑推荐', breakdown: [], reasons: [] };
+    }).filter(Boolean);
 
-      var breakdownHtml = '';
-      if (isExpanded && entry.breakdown.length > 0) {
-        var bars = entry.breakdown.map(function (b) {
-          return (
-            '<div class="breakdown-item">' +
-              '<span>' + escapeHtml(b.label) + ' (' + b.weightPct + '%)</span>' +
-              '<div class="bar-track"><div class="bar-fill" style="width:' + b.score + '%"></div></div>' +
-              '<span>' + b.score + '分</span>' +
-            '</div>'
-          );
-        }).join('');
-        breakdownHtml =
-          '<div class="breakdown-box">' +
-            bars +
-            '<p class="whale-note">🐳 ' + escapeHtml(item.whaleTip) + '</p>' +
-          '</div>';
-      } else if (isExpanded) {
-        breakdownHtml =
-          '<div class="breakdown-box">' +
-            '<p class="whale-note" style="border-top:none;padding-top:0;margin-top:0;">🐳 ' + escapeHtml(item.whaleTip) + '（输入需求或选择筛选后展示五维权重拆解）</p>' +
-          '</div>';
-      }
-
-      html +=
-        '<article class="window-card' + (isPicked ? ' picked' : '') + (item.dramaTag ? ' is-drama' : '') + '">' +
-          '<div class="card-top">' +
-            '<div class="card-heading">' +
-              '<div class="canteen-line">' +
-                '<span class="canteen-badge">' + escapeHtml(item.canteenShort) + '</span>' +
-                '<span class="floor-badge">' + escapeHtml(item.floor) + '</span>' +
-                (item.dramaTag ? '<span class="drama-badge">🎬 同款</span>' : '') +
-              '</div>' +
-              '<h3 class="window-name">' + escapeHtml(item.windowName) + '</h3>' +
-            '</div>' +
-            renderMatchRing(entry.matchPercent, entry.tier) +
-          '</div>' +
-          '<div class="dishes-row">' + dishesHtml + '</div>' +
-          '<div class="meta-row">' +
-            '<span class="meta-price">¥' + item.priceMin + '–' + item.priceMax + '</span>' +
-            '<span>' + escapeHtml(spicyText) + '</span>' +
-            '<span>' + escapeHtml(item.mealPeriods.join(' / ')) + '</span>' +
-          '</div>' +
-          '<p class="card-highlight">' + escapeHtml(item.highlight) + '</p>' +
-          '<div class="reasons-row">' + reasonsHtml + '</div>' +
-          '<div class="card-actions">' +
-            '<button class="btn btn-ghost js-toggle-detail" data-id="' + escapeHtml(item.id) + '" type="button">' +
-              (isExpanded ? '收起拆解' : '算法打分拆解') +
-            '</button>' +
-            '<button class="btn ' + (isPicked ? 'btn-whale' : 'btn-primary') + ' js-pick-btn" data-id="' + escapeHtml(item.id) + '" type="button">' +
-              (isPicked ? '✅ 已选定' : '选定这家') +
-            '</button>' +
-          '</div>' +
-          breakdownHtml +
-        '</article>';
-    }
-
-    els.cardsGrid.innerHTML = html;
-
-    var toggleButtons = els.cardsGrid.querySelectorAll('.js-toggle-detail');
-    for (var t = 0; t < toggleButtons.length; t++) {
-      toggleButtons[t].addEventListener('click', function (ev) {
-        var id = ev.currentTarget.getAttribute('data-id');
-        state.expandedIds[id] = !state.expandedIds[id];
-        renderCards(state.lastResponse);
-      });
-    }
-
-    var pickButtons = els.cardsGrid.querySelectorAll('.js-pick-btn');
-    for (var p = 0; p < pickButtons.length; p++) {
-      pickButtons[p].addEventListener('click', function (ev) {
-        var id = ev.currentTarget.getAttribute('data-id');
-        selectWindow(id);
-      });
+    if (entries.length === 0) {
+      els.favGrid.innerHTML = '';
+      els.favEmpty.classList.remove('hidden');
+      els.favEmptyText.textContent = state.favSubTab === 'want' ? '想吃清单还是空的，去「找窗口」点亮几个 ♡ 吧！' : (state.favSubTab === 'tried' ? '还没有标记吃过的窗口。' : '还没有写过干饭笔记，打开任意窗口详情即可记录。');
+    } else {
+      els.favEmpty.classList.add('hidden');
+      els.favGrid.innerHTML = entries.map(buildCardHtml).join('');
+      bindCardContainerEvents(els.favGrid);
     }
   }
 
   function renderMapStartFilters() {
-    var items = NS.REAL_CAMPUS_LANDMARKS.map(function (lm) {
-      return { value: lm.key, label: lm.short };
-    });
-    renderFilterGroup(
-      els.mapStartFilters,
-      items,
-      function (it) { return state.mapStartKey === it.value; },
-      function (it) {
-        state.mapStartKey = it.value;
-        els.gpsBtn.classList.remove('active');
-        renderMapStartFilters();
-        renderCampusMap();
-      },
-      'sage'
-    );
+    var items = NS.REAL_CAMPUS_LANDMARKS.map(function (lm) { return { value: lm.key, label: lm.short }; });
+    renderFilterGroup(els.mapStartFilters, items, function (it) { return state.mapStartKey === it.value; }, function (it) {
+      state.mapStartKey = it.value;
+      els.gpsBtn.classList.remove('active');
+      updateDeparturePill();
+      renderMapStartFilters();
+      renderCampusMap();
+      if (state.lastResponse) renderCards(state.lastResponse);
+    }, 'sage');
     els.gpsBtn.classList.toggle('active', state.mapStartKey === 'gps' && Boolean(state.gpsCoord));
+    updateDeparturePill();
+  }
+
+  function renderMapSidebar() {
+    var canteenChips = [{ value: null, label: '全部' }].concat(OPTIONS.canteens.map(function (c) { return { value: c, label: c }; }));
+    renderFilterGroup(els.sidebarCanteens, canteenChips, function (it) { return state.sidebarCanteen === it.value; }, function (it) {
+      state.sidebarCanteen = it.value;
+      if (it.value) state.mapSelectedCanteen = it.value;
+      renderMapSidebar();
+      renderCampusMap();
+    });
+
+    var list = state.sidebarCanteen ? WINDOWS.filter(function (w) { return w.canteenShort === state.sidebarCanteen; }) : WINDOWS;
+    els.sidebarCount.textContent = list.length + ' 个窗口';
+    var start = getActiveStartCoord();
+    els.sidebarList.innerHTML = list.map(function (w) {
+      var r = NS.estimateRealRoute(start, w.canteenShort);
+      var active = state.pickedId === w.id;
+      return (
+        '<button type="button" class="sidebar-item' + (active ? ' active' : '') + '" data-id="' + escapeHtml(w.id) + '">' +
+          '<div class="sidebar-item-top"><span>' + escapeHtml(w.windowName) + '</span><span style="color:var(--accent)">¥' + w.priceAvg + '</span></div>' +
+          '<div class="sidebar-item-sub">' + escapeHtml(w.canteenShort + ' · ' + w.floor) + (r ? ' · 约 ' + r.meters + 'm' : '') + '</div>' +
+        '</button>'
+      );
+    }).join('');
+    var btns = els.sidebarList.querySelectorAll('.sidebar-item');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].addEventListener('click', function (ev) {
+        selectWindow(ev.currentTarget.getAttribute('data-id'), true);
+      });
+    }
   }
 
   function renderCampusMap() {
     els.mapBody.classList.toggle('hidden', state.mapCollapsed);
-    els.mapToggleBtn.textContent = state.mapCollapsed ? '展开地图' : '收起地图';
+    els.mapToggleBtn.textContent = state.mapCollapsed ? '展开' : '收起';
 
-    var pickedWindow = state.pickedId
-      ? WINDOWS.find(function (w) { return w.id === state.pickedId; })
-      : null;
-
+    var pickedWindow = state.pickedId ? WINDOWS.find(function (w) { return w.id === state.pickedId; }) : null;
     var activeCanteen = state.mapSelectedCanteen || (pickedWindow ? pickedWindow.canteenShort : null);
     var highlighted = [];
     if (state.lastResponse && state.lastResponse.hasActiveQuery) {
       var seen = {};
-      var topSlice = state.lastResponse.topMatches.slice(0, 5);
-      for (var i = 0; i < topSlice.length; i++) {
-        var c = topSlice[i].item.canteenShort;
-        if (!seen[c]) {
-          seen[c] = true;
-          highlighted.push(c);
+      state.lastResponse.topMatches.slice(0, 5).forEach(function (e) {
+        if (!seen[e.item.canteenShort]) {
+          seen[e.item.canteenShort] = true;
+          highlighted.push(e.item.canteenShort);
         }
-      }
+      });
     }
 
     if (activeCanteen && NS.REAL_CAMPUS_LOCATIONS[activeCanteen]) {
       var loc = NS.REAL_CAMPUS_LOCATIONS[activeCanteen];
-      if (pickedWindow && pickedWindow.canteenShort === activeCanteen) {
-        els.mapStatusText.textContent = '已定位：' + activeCanteen + ' · ' + pickedWindow.floor + ' ' + pickedWindow.windowName;
-      } else {
-        els.mapStatusText.textContent = '正在查看：' + loc.name + '（' + loc.zone + '）';
-      }
+      els.mapStatusText.textContent = pickedWindow && pickedWindow.canteenShort === activeCanteen
+        ? '已定位：' + activeCanteen + ' · ' + pickedWindow.floor + ' ' + pickedWindow.windowName
+        : '正在查看：' + loc.name + '（' + loc.zone + '）';
     } else {
-      els.mapStatusText.textContent = '点击地图上的任意食堂，或在下方卡片点「选定这家」，即可在全地图上直接显示路线。';
+      els.mapStatusText.textContent = '拖动可旋转视角，点击任意 3D 食堂建筑或下方卡片「3D定位」直接显示路线。';
     }
 
     var startCoord = getActiveStartCoord();
@@ -512,15 +702,11 @@
       var targetLabel = pickedWindow && pickedWindow.canteenShort === activeCanteen
         ? dest.name + ' · ' + pickedWindow.floor + ' ' + pickedWindow.windowName
         : dest.name + '（' + dest.zone + '）';
-      var dishLine = pickedWindow && pickedWindow.canteenShort === activeCanteen
-        ? '招牌：' + pickedWindow.signatureDishes.join(' / ') + ' · '
-        : '';
-
       els.mapRouteInfo.classList.remove('hidden');
       els.mapRouteInfo.innerHTML =
         '<div class="map-route-main">' +
           '<p class="map-route-title">📍 ' + escapeHtml(targetLabel) + '</p>' +
-          '<p class="map-route-tip">' + escapeHtml(dishLine + route.tip) + '</p>' +
+          '<p class="map-route-tip">' + escapeHtml(route.tip) + '</p>' +
         '</div>' +
         '<div class="map-route-metrics">' +
           '<span class="metric-pill">约 ' + route.meters + ' m</span>' +
@@ -529,126 +715,230 @@
         '</div>';
     } else {
       els.mapRouteInfo.classList.add('hidden');
-      els.mapRouteInfo.innerHTML = '';
     }
   }
 
   function requestGpsStart() {
     if (!navigator.geolocation) {
-      showToast('当前浏览器不支持定位，已保持默认出发地「包图」');
+      showToast('当前浏览器不支持定位，已保持默认出发地');
       return;
     }
     showToast('正在获取你在闵行校区的实时位置…');
     navigator.geolocation.getCurrentPosition(
       function (pos) {
-        var lat = pos.coords.latitude;
-        var lon = pos.coords.longitude;
-        if (!NS.isInsideCampus(lat, lon)) {
-          showToast('检测到你当前不在交大闵行校区范围内，已为你保留出发地「包图」');
+        if (!NS.isInsideCampus(pos.coords.latitude, pos.coords.longitude)) {
+          showToast('你当前不在交大闵行校区范围内，已保留「包图」出发');
           return;
         }
-        state.gpsCoord = { key: 'gps', name: '我的当前位置', short: '我在这里', lat: lat, lon: lon };
+        state.gpsCoord = { key: 'gps', name: '我的当前位置', short: '我在这里', lat: pos.coords.latitude, lon: pos.coords.longitude };
         state.mapStartKey = 'gps';
         renderMapStartFilters();
         renderCampusMap();
-        showToast('已切换到你的校内实时位置作为出发地！');
+        if (state.lastResponse) renderCards(state.lastResponse);
+        showToast('已切换为你的校内实时位置！');
       },
       function () {
-        showToast('未获取到定位权限，已保持默认出发地「包图」');
+        showToast('未获取到定位权限，已保持默认出发地');
       },
       { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 }
     );
   }
 
-  function selectWindow(id) {
+  function selectWindow(id, stayInCurrentTab) {
     state.pickedId = id;
     var item = WINDOWS.find(function (w) { return w.id === id; });
     if (item) {
       state.mapSelectedCanteen = item.canteenShort;
+      state.sidebarCanteen = item.canteenShort;
       state.mapCollapsed = false;
-      showToast('已锁定：' + item.canteenShort + ' · ' + item.floor + ' ' + item.windowName + ' — 已在交大全地图标注路线！');
+      showToast('已在 3D 地图高亮：' + item.canteenShort + ' · ' + item.floor + ' ' + item.windowName);
     }
     if (state.lastResponse) renderCards(state.lastResponse);
+    if (state.activeTab === 'map') renderMapSidebar();
     renderCampusMap();
-    mapController.invalidateSize();
-    if (els.mapSection && typeof els.mapSection.scrollIntoView === 'function') {
-      els.mapSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    mapController.resize();
+    if (!stayInCurrentTab && state.activeTab === 'find' && els.inlineMapSlot.scrollIntoView) {
+      els.inlineMapSlot.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
+  }
+
+  function showModal(html, isWide) {
+    els.modalCard.classList.toggle('wide', Boolean(isWide));
+    els.modalContent.innerHTML = html;
+    els.modalBackdrop.classList.remove('hidden');
   }
 
   function closeModal() {
     els.modalBackdrop.classList.add('hidden');
   }
 
-  function openBlindBoxModal() {
-    var pool = state.lastResponse && state.lastResponse.topMatches.length > 0
-      ? state.lastResponse.topMatches
-      : [];
+  function openDetailModal(id, extraBannerText) {
+    var item = WINDOWS.find(function (w) { return w.id === id; });
+    if (!item) return;
+    var entry = (state.lastResponse && state.lastResponse.results.find(function (r) { return r.item.id === id; })) || { matchPercent: null, breakdown: [] };
+    var route = NS.estimateRealRoute(getActiveStartCoord(), item.canteenShort);
+    var links = NS.buildCommunityLinks(item);
+    var isWant = userState.want.indexOf(id) !== -1;
+    var isTried = userState.tried.indexOf(id) !== -1;
+    var isCmp = state.compareIds.indexOf(id) !== -1;
+    var currentNote = userState.notes[id] || '';
+
+    var breakdownHtml = '';
+    if (entry.breakdown && entry.breakdown.length > 0) {
+      breakdownHtml =
+        '<div class="breakdown-box">' +
+          entry.breakdown.map(function (b) {
+            return '<div class="breakdown-item"><span>' + escapeHtml(b.label) + ' (' + b.weightPct + '%)</span>' +
+              '<div class="bar-track"><div class="bar-fill" style="width:' + b.score + '%"></div></div>' +
+              '<span>' + b.score + '分</span></div>';
+          }).join('') +
+          '<div style="color:var(--whale);font-weight:700;margin-top:6px;">🐳 ' + escapeHtml(item.whaleTip) + '</div>' +
+        '</div>';
+    } else {
+      breakdownHtml = '<div class="breakdown-box" style="color:var(--whale);font-weight:700;">🐳 ' + escapeHtml(item.whaleTip) + '</div>';
+    }
+
+    var html =
+      (extraBannerText ? '<div class="drama-badge" style="margin-bottom:8px;display:inline-block;">' + escapeHtml(extraBannerText) + '</div>' : '') +
+      '<div class="canteen-line"><span class="canteen-badge">' + escapeHtml(item.canteenShort) + '</span>' +
+      '<span class="floor-badge">' + escapeHtml(item.floor) + '</span>' +
+      (item.dramaTag ? '<span class="drama-badge">' + escapeHtml(item.dramaTag) + '</span>' : '') + '</div>' +
+      '<h2 style="margin:6px 0 4px;font-size:22px;">' + escapeHtml(item.windowName) + '</h2>' +
+      '<p style="margin:0;font-size:13px;color:var(--ink-muted);">' + escapeHtml(item.highlight) + '</p>' +
+      '<div class="detail-kpi-grid">' +
+        '<div class="detail-kpi"><div class="detail-kpi-label">人均参考</div><div class="detail-kpi-value" style="color:var(--accent)">¥' + item.priceMin + '–' + item.priceMax + '</div></div>' +
+        '<div class="detail-kpi"><div class="detail-kpi-label">距' + escapeHtml(getActiveStartCoord().short) + '</div><div class="detail-kpi-value">' + (route ? route.meters + 'm · ' + route.walkMins + '分' : '-') + '</div></div>' +
+        '<div class="detail-kpi"><div class="detail-kpi-label">当前匹配度</div><div class="detail-kpi-value">' + (entry.matchPercent !== null ? entry.matchPercent + '%' : '浏览模式') + '</div></div>' +
+      '</div>' +
+      '<div class="dishes-row" style="margin-bottom:8px;">' + item.signatureDishes.map(function (d) { return '<span class="dish-pill">' + escapeHtml(d) + '</span>'; }).join('') + '</div>' +
+      breakdownHtml +
+      '<div class="detail-section-title">社区口碑 & 直搜原帖</div>' +
+      '<div class="review-box sy" style="margin-bottom:6px;"><span class="review-badge sy">水源</span><span>' + escapeHtml(item.shuiyuanTip) + '</span></div>' +
+      '<div class="review-box xhs"><span class="review-badge xhs">小红书</span><span>' + escapeHtml(item.xhsTip) + '</span></div>' +
+      '<div class="detail-comm-actions">' +
+        '<a class="comm-chip shuiyuan" href="' + links.shuiyuan + '" target="_blank" rel="noopener noreferrer">🌊 水源社区搜原帖 ↗</a>' +
+        '<a class="comm-chip xhs" href="' + links.xiaohongshu + '" target="_blank" rel="noopener noreferrer">📕 小红书搜实拍 ↗</a>' +
+        '<a class="comm-chip dp" href="' + links.dianping + '" target="_blank" rel="noopener noreferrer">⭐ 查大众点评 ↗</a>' +
+        '<a class="comm-chip shuiyuan" href="' + links.amapNav + '" target="_blank" rel="noopener noreferrer">🧭 高德找店 ↗</a>' +
+      '</div>' +
+      '<div class="detail-section-title">📝 我的干饭笔记（本地自动保存）</div>' +
+      '<textarea id="detailNoteInput" class="note-textarea" placeholder="记录踩雷/必加配菜/避开排队时间…">' + escapeHtml(currentNote) + '</textarea>' +
+      '<div class="detail-footer-actions">' +
+        '<button id="dWantBtn" class="btn btn-ghost' + (isWant ? ' active' : '') + '" type="button">' + (isWant ? '♥ 已想吃' : '♡ 想吃') + '</button>' +
+        '<button id="dTriedBtn" class="btn btn-ghost' + (isTried ? ' active' : '') + '" type="button">' + (isTried ? '✅ 已吃过' : '标记吃过') + '</button>' +
+        '<button id="dCmpBtn" class="btn btn-ghost' + (isCmp ? ' active' : '') + '" type="button">' + (isCmp ? '✓ 已对比' : '+ 对比') + '</button>' +
+        '<button id="dMapBtn" class="btn btn-primary" type="button">🏙️ 3D 地图定位</button>' +
+      '</div>';
+
+    showModal(html, false);
+
+    document.getElementById('detailNoteInput').addEventListener('input', function (ev) {
+      userState.notes[id] = ev.target.value;
+      saveUserState();
+      updateSavedCounts();
+    });
+    document.getElementById('dWantBtn').addEventListener('click', function () {
+      toggleListMembership('want', id);
+      openDetailModal(id, extraBannerText);
+    });
+    document.getElementById('dTriedBtn').addEventListener('click', function () {
+      toggleListMembership('tried', id);
+      openDetailModal(id, extraBannerText);
+    });
+    document.getElementById('dCmpBtn').addEventListener('click', function () {
+      toggleCompare(id);
+      openDetailModal(id, extraBannerText);
+    });
+    document.getElementById('dMapBtn').addEventListener('click', function () {
+      closeModal();
+      switchTab('map');
+      selectWindow(id, true);
+      setTimeout(function () { mapController.focusSelected(); }, 250);
+    });
+  }
+
+  function openCompareModal() {
+    var items = state.compareIds.map(function (id) { return WINDOWS.find(function (w) { return w.id === id; }); }).filter(Boolean);
+    if (items.length === 0) return;
+    var start = getActiveStartCoord();
+    var headers = items.map(function (w) { return '<th>' + escapeHtml(w.canteenShort + ' · ' + w.windowName) + '</th>'; }).join('');
+    var row = function (label, fn) {
+      return '<tr><th>' + label + '</th>' + items.map(function (w) { return '<td>' + fn(w) + '</td>'; }).join('') + '</tr>';
+    };
+    var html =
+      '<h2 style="margin:0 0 8px;">窗口并排对比</h2>' +
+      '<div style="overflow-x:auto;"><table class="compare-table"><thead><tr><th>维度</th>' + headers + '</tr></thead><tbody>' +
+      row('位置', function (w) { return escapeHtml(w.canteenShort + ' ' + w.floor); }) +
+      row('参考价格', function (w) { return '¥' + w.priceMin + '–' + w.priceMax + '（均 ¥' + w.priceAvg + '）'; }) +
+      row('辣度', function (w) { return escapeHtml(SPICY_LABELS[w.spicyLevel]); }) +
+      row('距' + escapeHtml(start.short), function (w) { var r = NS.estimateRealRoute(start, w.canteenShort); return r ? '约 ' + r.meters + 'm（步行 ' + r.walkMins + ' 分）' : '-'; }) +
+      row('招牌菜', function (w) { return escapeHtml(w.signatureDishes.join(' / ')); }) +
+      row('水源评价', function (w) { return escapeHtml(w.shuiyuanTip); }) +
+      row('小红书', function (w) { return escapeHtml(w.xhsTip); }) +
+      row('操作', function (w) { return '<button class="btn btn-primary js-cmp-pick" data-id="' + escapeHtml(w.id) + '" type="button">选定这家</button>'; }) +
+      '</tbody></table></div>';
+    showModal(html, true);
+    var pBtns = els.modalContent.querySelectorAll('.js-cmp-pick');
+    for (var i = 0; i < pBtns.length; i++) {
+      pBtns[i].addEventListener('click', function (ev) {
+        var pid = ev.currentTarget.getAttribute('data-id');
+        closeModal();
+        selectWindow(pid);
+      });
+    }
+  }
+
+  function openBlindBoxModal(customPool) {
+    var pool = customPool || (state.lastResponse ? state.lastResponse.topMatches : []);
     var picked = NS.pickBlindBox(pool);
     if (!picked) {
       showToast('暂无候选窗口，请先重置条件～');
       return;
     }
     var item = picked.item;
-    var pctText = picked.matchPercent !== null ? '匹配度 ' + picked.matchPercent + '%' : '人气推荐';
-
-    els.modalGraphic.innerHTML =
-      '<img class="modal-dafeiyu" src="./assets/dafeiyu-full.png" alt="大肥鱼">';
-    els.modalTitle.textContent = '大肥鱼帮你拍板！';
-    els.modalDesc.textContent = '按当前匹配度加权随机抽选，今天就去这家干饭吧：';
-    els.modalBody.innerHTML =
-      '<div class="canteen-line"><span class="canteen-badge">' + escapeHtml(item.canteenShort) + '</span>' +
-      '<span class="floor-badge">' + escapeHtml(item.floor) + '</span>' +
-      '<span class="drama-badge">' + escapeHtml(pctText) + '</span></div>' +
-      '<h3 style="margin:6px 0 4px;">' + escapeHtml(item.windowName) + '</h3>' +
-      '<p style="margin:0 0 6px;font-size:13px;color:#554236;">招牌：' + escapeHtml(item.signatureDishes.join(' / ')) + '（¥' + item.priceMin + '–' + item.priceMax + '）</p>' +
-      '<p style="margin:0;font-size:12px;color:#2D6089;font-weight:600;">' + escapeHtml(item.whaleTip) + '</p>';
-
-    els.modalActions.innerHTML =
-      '<button id="modalReroll" class="btn btn-ghost" type="button">再抽一次</button>' +
-      '<button id="modalConfirm" class="btn btn-primary" type="button">就决定是它了！</button>';
-
-    document.getElementById('modalReroll').addEventListener('click', openBlindBoxModal);
-    document.getElementById('modalConfirm').addEventListener('click', function () {
-      selectWindow(item.id);
-      closeModal();
-    });
-    els.modalBackdrop.classList.remove('hidden');
+    var pct = picked.matchPercent !== null ? '匹配度 ' + picked.matchPercent + '%' : '人气推荐';
+    showModal(
+      '<div style="text-align:center;">' +
+        '<img class="modal-dafeiyu" src="./assets/dafeiyu-full.png" alt="大肥鱼">' +
+        '<h2 style="margin:6px 0;">大肥鱼帮你拍板！</h2>' +
+        '<p style="margin:0 0 12px;color:var(--ink-muted);font-size:13px;">今天就去这家干饭吧（' + escapeHtml(pct) + '）：</p>' +
+        '<div style="text-align:left;background:var(--surface-soft);padding:12px;border-radius:14px;border:1px solid var(--border);margin-bottom:14px;">' +
+          '<div class="canteen-line"><span class="canteen-badge">' + escapeHtml(item.canteenShort) + '</span><span class="floor-badge">' + escapeHtml(item.floor) + '</span></div>' +
+          '<h3 style="margin:6px 0 4px;">' + escapeHtml(item.windowName) + '</h3>' +
+          '<p style="margin:0;font-size:12.5px;color:var(--ink-muted);">' + escapeHtml(item.signatureDishes.join(' / ')) + ' · ¥' + item.priceMin + '–' + item.priceMax + '</p>' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
+          '<button id="bbReroll" class="btn btn-ghost" type="button">换一家</button>' +
+          '<button id="bbDetail" class="btn btn-whale" type="button">看详情&搜帖</button>' +
+          '<button id="bbGo" class="btn btn-primary" type="button">就决定是它了！</button>' +
+        '</div>' +
+      '</div>', false
+    );
+    document.getElementById('bbReroll').addEventListener('click', function () { openBlindBoxModal(pool); });
+    document.getElementById('bbDetail').addEventListener('click', function () { openDetailModal(item.id, '🐳 大肥鱼盲盒抽中'); });
+    document.getElementById('bbGo').addEventListener('click', function () { closeModal(); selectWindow(item.id); });
   }
 
-  function openFrogEasterEggModal() {
-    var top = state.lastResponse && state.lastResponse.topMatches[0]
-      ? state.lastResponse.topMatches[0].item
-      : WINDOWS[2];
-
-    els.modalGraphic.innerHTML =
-      '<div class="standee-stage">' +
-        '<div class="standee-base" aria-hidden="true"></div>' +
-        '<img class="standee-img" src="./assets/standee-frog.png" alt="校园神秘流动立牌">' +
-        '<div class="standee-note">' +
-          '<div class="standee-note-top">前方干饭</div>' +
-          '<div class="standee-note-bottom">速冲' + escapeHtml(top.canteenShort) + '！</div>' +
+  function openFrogModal() {
+    var top = (state.lastResponse && state.lastResponse.topMatches[0]) ? state.lastResponse.topMatches[0].item : WINDOWS[2];
+    showModal(
+      '<div style="text-align:center;">' +
+        '<div class="standee-stage"><img class="standee-img" src="./assets/standee-frog.png" alt="流动立牌">' +
+          '<div class="standee-note">前方干饭<br>速冲' + escapeHtml(top.canteenShort) + '！</div></div>' +
+        '<h2 style="margin:6px 0;">发现校园神秘流动立牌！</h2>' +
+        '<p style="font-size:13px;color:var(--ink-muted);margin:0 0 14px;">纸条情报：前方干饭，速冲 <strong>' + escapeHtml(top.canteenShort + ' · ' + top.floor + ' ' + top.windowName) + '</strong>！</p>' +
+        '<div style="display:flex;gap:8px;justify-content:center;">' +
+          '<button id="frogGo" class="btn btn-primary" type="button">听立牌的，3D 定位</button>' +
+          '<button id="frogClose" class="btn btn-ghost" type="button">悄悄溜走</button>' +
         '</div>' +
-      '</div>';
-    els.modalTitle.textContent = '发现校园神秘流动立牌！';
-    els.modalDesc.textContent = '你一抬头，它又从包图草丛瞬移到了今天的首推食堂门口。';
-    els.modalBody.innerHTML =
-      '<p style="margin:0 0 6px;font-size:13px;"><strong>纸条情报：</strong>前方干饭，速冲 <strong>' +
-      escapeHtml(top.canteenShort) + ' · ' + escapeHtml(top.floor) + ' ' + escapeHtml(top.windowName) + '</strong>！</p>' +
-      '<p style="margin:0;font-size:12px;color:#766154;">（短剧彩蛋提示：这是一块静止的纸板立牌，绝对不是活的——至少在没加错 Prompt 时是这样。）</p>';
-    els.modalActions.innerHTML =
-      '<button id="frogGoBtn" class="btn btn-primary" type="button">听立牌的，锁定这家</button>' +
-      '<button id="frogCloseBtn" class="btn btn-ghost" type="button">悄悄溜走</button>';
-
-    document.getElementById('frogGoBtn').addEventListener('click', function () {
-      selectWindow(top.id);
-      closeModal();
-    });
-    document.getElementById('frogCloseBtn').addEventListener('click', closeModal);
-    els.modalBackdrop.classList.remove('hidden');
+      '</div>', false
+    );
+    document.getElementById('frogGo').addEventListener('click', function () { closeModal(); selectWindow(top.id); });
+    document.getElementById('frogClose').addEventListener('click', closeModal);
   }
 
   function updateResults(allowAutoFrog) {
+    updateGlobalCommunityLinks();
     var response = NS.recommendWindows(WINDOWS, {
       text: state.text,
       mealPeriod: state.mealPeriod,
@@ -664,7 +954,7 @@
 
     if (allowAutoFrog && response.easterEggFrog && autoFrogShownForQuery !== state.text) {
       autoFrogShownForQuery = state.text;
-      openFrogEasterEggModal();
+      openFrogModal();
     }
   }
 
@@ -675,7 +965,6 @@
     state.maxBudget = null;
     state.areaOrCanteen = null;
     state.flavors = [];
-    state.expandedIds = {};
     state.pickedId = null;
     state.mapSelectedCanteen = null;
     autoFrogShownForQuery = '';
@@ -686,13 +975,62 @@
   }
 
   function bindEvents() {
+    els.brandHomeBtn.addEventListener('click', function () { switchTab('find'); });
+
+    var navTabs = document.querySelectorAll('.nav-tab');
+    for (var t = 0; t < navTabs.length; t++) {
+      navTabs[t].addEventListener('click', function (ev) {
+        switchTab(ev.currentTarget.getAttribute('data-tab'));
+      });
+    }
+
+    els.departurePill.addEventListener('click', function () {
+      var list = NS.REAL_CAMPUS_LANDMARKS;
+      var curIdx = list.findIndex(function (l) { return l.key === state.mapStartKey; });
+      var next = list[(curIdx + 1) % list.length];
+      state.mapStartKey = next.key;
+      renderMapStartFilters();
+      renderCampusMap();
+      if (state.lastResponse) renderCards(state.lastResponse);
+      showToast('已切换出发地：' + next.name);
+    });
+
+    els.themeToggleBtn.addEventListener('click', function () {
+      applyTheme(userState.theme === 'dark' ? 'light' : 'dark');
+    });
+
+    els.shareBtn.addEventListener('click', copyShareLink);
+    els.blindBoxBtn.addEventListener('click', function () { openBlindBoxModal(); });
+    els.heroRandomBtn.addEventListener('click', function () { openBlindBoxModal(); });
+    els.frogEggBtn.addEventListener('click', openFrogModal);
+    els.goFindBtn.addEventListener('click', function () { switchTab('find'); });
+
+    els.favRandomBtn.addEventListener('click', function () {
+      var pool = userState.want.map(function (id) {
+        var item = WINDOWS.find(function (w) { return w.id === id; });
+        return item ? { item: item, matchPercent: 85 } : null;
+      }).filter(Boolean);
+      if (pool.length === 0) {
+        showToast('想吃清单为空，先添加几个喜欢的窗口吧！');
+        return;
+      }
+      openBlindBoxModal(pool);
+    });
+
+    var subtabs = document.querySelectorAll('.fav-subtab');
+    for (var st = 0; st < subtabs.length; st++) {
+      subtabs[st].addEventListener('click', function (ev) {
+        state.favSubTab = ev.currentTarget.getAttribute('data-sub');
+        for (var j = 0; j < subtabs.length; j++) subtabs[j].classList.toggle('active', subtabs[j] === ev.currentTarget);
+        renderFavTab();
+      });
+    }
+
     els.queryInput.addEventListener('input', function () {
       state.text = els.queryInput.value;
       els.clearQueryBtn.classList.toggle('hidden', !state.text);
       if (debounceTimer) clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(function () {
-        updateResults(true);
-      }, 120);
+      debounceTimer = setTimeout(function () { updateResults(true); }, 120);
     });
 
     els.queryInput.addEventListener('keydown', function (ev) {
@@ -719,7 +1057,6 @@
     });
 
     els.resetFiltersBtn.addEventListener('click', resetAll);
-
     els.relaxBtn.addEventListener('click', function () {
       state.maxBudget = null;
       state.areaOrCanteen = null;
@@ -729,60 +1066,92 @@
       showToast('已帮你放宽预算、餐段与食堂范围');
     });
 
-    els.scrollMapBtn.addEventListener('click', function () {
-      state.mapCollapsed = false;
-      renderCampusMap();
-      mapController.invalidateSize();
-      if (els.mapSection && typeof els.mapSection.scrollIntoView === 'function') {
-        els.mapSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+    els.sortSelect.addEventListener('change', function () {
+      state.sortBy = els.sortSelect.value;
+      if (state.lastResponse) renderCards(state.lastResponse);
     });
 
-    els.shareBtn.addEventListener('click', copyShareLink);
+    els.viewGridBtn.addEventListener('click', function () {
+      state.viewMode = 'grid';
+      els.viewGridBtn.classList.add('active');
+      els.viewListBtn.classList.remove('active');
+      if (state.lastResponse) renderCards(state.lastResponse);
+    });
+    els.viewListBtn.addEventListener('click', function () {
+      state.viewMode = 'list';
+      els.viewListBtn.classList.add('active');
+      els.viewGridBtn.classList.remove('active');
+      if (state.lastResponse) renderCards(state.lastResponse);
+    });
 
+    // 3D 地图控制栏
+    els.openFullMapBtn.addEventListener('click', function () { switchTab('map'); });
     els.mapToggleBtn.addEventListener('click', function () {
       state.mapCollapsed = !state.mapCollapsed;
       renderCampusMap();
-      if (!state.mapCollapsed) mapController.invalidateSize();
+      if (!state.mapCollapsed) mapController.resize();
     });
+    els.gpsBtn.addEventListener('click', requestGpsStart);
 
     var modeBtns = document.querySelectorAll('.map-mode-btn');
-    for (var i = 0; i < modeBtns.length; i++) {
-      modeBtns[i].addEventListener('click', function (ev) {
-        var nextMode = ev.currentTarget.getAttribute('data-mode');
-        updateModeTabs(nextMode);
-        mapController.setMode(nextMode);
-        mapController.invalidateSize();
+    for (var m = 0; m < modeBtns.length; m++) {
+      modeBtns[m].addEventListener('click', function (ev) {
+        var next = ev.currentTarget.getAttribute('data-mode');
+        updateModeTabs(next);
+        mapController.setMode(next);
+        mapController.resize();
       });
     }
 
-    els.gpsBtn.addEventListener('click', requestGpsStart);
-
-    els.phoneModeBtn.addEventListener('click', function () {
-      var active = document.body.classList.toggle('phone-mode');
-      els.phoneModeBtn.classList.toggle('active', active);
-      els.phoneModeBtn.textContent = active ? '🖥 返回宽屏视图' : '📱 手机演示视图';
-      mapController.invalidateSize();
+    els.dock3DBtn.addEventListener('click', function () {
+      var on = mapController.toggle3D();
+      els.dock3DBtn.classList.toggle('active', on);
+      els.dock3DBtn.textContent = on ? '3D 立体' : '2D 俯视';
     });
+    els.dockRotLBtn.addEventListener('click', function () { mapController.rotateBy(-20); });
+    els.dockRotRBtn.addEventListener('click', function () { mapController.rotateBy(20); });
+    els.dockFocusBtn.addEventListener('click', function () {
+      if (!state.mapSelectedCanteen) {
+        showToast('请先在地图或卡片上选中一个食堂哦');
+        return;
+      }
+      mapController.focusSelected();
+    });
+    els.dockResetBtn.addEventListener('click', function () { mapController.resetCamera(); });
 
-    els.blindBoxBtn.addEventListener('click', openBlindBoxModal);
-    els.frogEggBtn.addEventListener('click', openFrogEasterEggModal);
+    // 对比栏
+    els.compareClearBtn.addEventListener('click', function () {
+      state.compareIds = [];
+      renderCompareBar();
+      if (state.lastResponse) renderCards(state.lastResponse);
+    });
+    els.compareOpenBtn.addEventListener('click', openCompareModal);
 
+    // 弹窗 & 快捷键
+    els.modalCloseX.addEventListener('click', closeModal);
     els.modalBackdrop.addEventListener('click', function (ev) {
       if (ev.target === els.modalBackdrop) closeModal();
     });
-
     document.addEventListener('keydown', function (ev) {
       if (ev.key === 'Escape' && !els.modalBackdrop.classList.contains('hidden')) {
         closeModal();
+      } else if (ev.key === '/' && document.activeElement !== els.queryInput && document.activeElement.tagName !== 'TEXTAREA') {
+        ev.preventDefault();
+        switchTab('find');
+        els.queryInput.focus();
       }
     });
   }
 
-  readUrlParams();
+  applyTheme(userState.theme);
+  readUrlState();
   renderPresets();
   renderFilters();
   renderMapStartFilters();
+  updateSavedCounts();
+  renderCompareBar();
   bindEvents();
   updateResults(false);
+  if (window.location.hash === '#/map') switchTab('map');
+  else if (window.location.hash === '#/fav') switchTab('fav');
 })();
